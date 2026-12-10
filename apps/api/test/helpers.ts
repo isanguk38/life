@@ -94,3 +94,16 @@ export async function sharedWorkspaceWith(
   }
   return ws.body.id;
 }
+
+/** 모듈 켜기 (의존 모듈 포함) */
+export async function enableModules(client: Client, workspaceId: string, keys: string[]): Promise<void> {
+  for (const key of keys) {
+    await client.put(`/workspaces/${workspaceId}/modules/${key}`, { enabled: true, includeDependencies: true }).expect(200);
+  }
+}
+
+/** 1x1 PNG (매직 바이트 검사 통과용) */
+export const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);

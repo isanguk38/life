@@ -27,7 +27,7 @@ Life OS는 **Modular Monolith**로 시작한다. 하나의 NestJS 프로세스 �
         ▼                   ▼ (Phase 3~)
 ┌──────────────┐     ┌──────────────┐   ┌──────────────┐
 │ PostgreSQL   │     │ Redis/BullMQ │   │ S3 Storage   │
-│ (Prisma)     │     │ worker       │   │ (Phase 2~)   │
+│ (Prisma)     │     │ worker       │   │ RustFS (P2~) │
 └──────────────┘     └──────────────┘   └──────────────┘
 ```
 
@@ -130,4 +130,4 @@ Request
 | --- | --- | --- |
 | Worker (Outbox 릴레이, 자동화, 알림) | Phase 3~4 | 같은 코드베이스의 별도 엔트리포인트 `apps/worker` |
 | 검색 | 데이터·한국어 품질 요구 증가 시 | PostgreSQL FTS → 외부 엔진 |
-| 파일 | Phase 2 | S3 호환 스토리지 + 서명 URL |
+| 파일 | Phase 2 (구현) | S3 호환 스토리지(로컬 RustFS). 업로드·다운로드 모두 API 경유(멤버십 매 요청 확인), 공개·서명 URL 없음. 대용량·외부 공유가 필요해지면 짧은 만료 서명 URL 도입 |

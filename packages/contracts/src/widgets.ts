@@ -10,7 +10,8 @@ export const WidgetTypes = [
   'core.workspace-summary',
   'core.modules',
   'core.activity',
-  // 아래는 해당 모듈 구현 Phase에 활성화된다 (status: planned)
+  // Phase 2 모듈 위젯 (available)
+  // 아래 나머지는 해당 모듈 구현 Phase에 활성화된다 (status: planned)
   'calendar.today',
   'tasks.today',
   'finance.monthly-spending',
@@ -63,16 +64,31 @@ export const WIDGET_REGISTRY: readonly WidgetManifest[] = [
     type: 'core.activity', moduleKey: 'dashboard', title: '최근 활동', description: '이 공간에서 일어난 변경 기록',
     status: 'available', defaultSize: { lg: sz(6, 4), sm: sz(2, 4) }, minSize: { lg: sz(4, 3), sm: sz(2, 3) }, singleton: true,
   },
+  {
+    type: 'finance.monthly-spending', moduleKey: 'finance', title: '이번 달 소비', description: '이번 달 수입·지출과 지난달 대비',
+    status: 'available', defaultSize: { lg: sz(4, 3), sm: sz(2, 3) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
+  {
+    type: 'finance.budget', moduleKey: 'finance', title: '월간 예산', description: '카테고리별 예산 사용률',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
+  {
+    type: 'food.expiring', moduleKey: 'food', title: '소비기한 임박', description: '지났거나 3일 안에 끝나는 식재료',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
+  {
+    type: 'inventory.low-stock', moduleKey: 'inventory', title: '재고 부족', description: '최소 재고 이하인 물건',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
+  {
+    type: 'shopping.list', moduleKey: 'shopping', title: '장보기 목록', description: '살 것 목록과 바로 체크',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
   ...(
     [
       ['calendar.today', 'calendar', '오늘의 일정'],
       ['tasks.today', 'tasks', '오늘의 할 일'],
-      ['finance.monthly-spending', 'finance', '월간 소비'],
-      ['finance.budget', 'finance', '월간 예산'],
       ['subscription.upcoming', 'subscription', '예정된 정기결제'],
-      ['food.expiring', 'food', '소비기한 임박'],
-      ['inventory.low-stock', 'inventory', '재고 부족'],
-      ['shopping.list', 'shopping', '장보기 목록'],
       ['maintenance.upcoming', 'maintenance', '유지보수 예정'],
       ['automation.runs', 'automation', '자동화 실행 현황'],
       ['tasks.goals', 'tasks', '목표 진행률'],

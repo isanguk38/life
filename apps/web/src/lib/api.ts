@@ -68,7 +68,9 @@ export interface RequestOptions {
 export async function api<T>(path: string, options: RequestOptions = {}, attempt = 0): Promise<T> {
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  // FormData(파일 업로드)는 브라우저가 multipart 경계를 포함한 Content-Type을 설정한다
+  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (UNSAFE.has(method)) headers['X-CSRF-Token'] = await csrfToken();
 
   let res: Response;
@@ -77,7 +79,7 @@ export async function api<T>(path: string, options: RequestOptions = {}, attempt
       method,
       headers,
       credentials: 'same-origin',
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
       signal: options.signal,
     });
   } catch (error) {

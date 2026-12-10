@@ -28,6 +28,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
+      if (status === 413) {
+        return { status, body: { error: { code: 'FILE_TOO_LARGE', message: '파일이 너무 큽니다 (최대 5MB)' } } };
+      }
       const code: ErrorCode = status === 404 ? 'NOT_FOUND' : status === 401 ? 'UNAUTHENTICATED' : status === 400 ? 'VALIDATION_FAILED' : 'INTERNAL';
       const message = status === 404 ? '요청한 경로를 찾을 수 없습니다' : exception.message;
       return { status, body: { error: { code, message } } };

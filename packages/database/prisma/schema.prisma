@@ -1,4 +1,4 @@
-// Life OS — Phase 1 schema
+// Life OS — Phase 1~2 schema
 // 설계 의도: docs/DATABASE_DESIGN.md
 // 규칙: 모델 PascalCase, 테이블/컬럼 snake_case, 모든 모델·주요 컬럼에 /// 주석
 
@@ -111,6 +111,18 @@ model Workspace {
   modules     WorkspaceModule[]
   dashboards  Dashboard[]
   auditLogs   AuditLog[]
+
+  // Phase 2 도메인 데이터 (Workspace 삭제 시 함께 삭제)
+  financeAccounts       FinanceAccount[]
+  transactionCategories TransactionCategory[]
+  transactions          Transaction[]
+  budgets               Budget[]
+  spaces                Space[]
+  items                 Item[]
+  inventoryMovements    InventoryMovement[]
+  foodBatches           FoodBatch[]
+  shoppingItems         ShoppingItem[]
+  files                 StoredFile[]
 
   @@map("workspaces")
 }
@@ -246,4 +258,327 @@ model AuditLog {
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([actorId, createdAt(sort: Desc)])
   @@map("audit_logs")
+}
+
+// ───────────────────────────── Phase 2 ─────────────────────────────
+// 모듈 소유 테이블: finance(financial_accounts, transaction_categories, transactions, budgets),
+// space(spaces), inventory(items, inventory_movements), food(food_batches),
+// shopping(shopping_items), files(files). 다른 모듈의 테이블은 서비스를 통해서만 접근한다.
+// created_by_id 등 사용자 참조는 FK 없는 논리 참조다 (계정 삭제 후에도 도메인 데이터 보존).
+
+enum FinanceAccountType {
+  CASH
+  BANK
+  CARD
+  OTHER
+}
+
+enum TransactionKind {
+  INCOME
+  EXPENSE
+}
+
+/// 금융 계정 (수동 관리). 잔액은 opening_balance + 거래 합계로 계산하며 저장하지 않는다.
+model FinanceAccount {
+  id             String             @id @default(uuid()) @db.Uuid
+  workspaceId    String             @map("workspace_id") @db.Uuid
+  name           String             @db.VarChar(40)
+  type           FinanceAccountType
+  /// ISO 4217. Phase 2는 Workspace 기본 통화만 사용한다
+  currency       String             @db.Char(3)
+  /// 시작 잔액 (최소 화폐 단위 정수)
+  openingBalance BigInt             @default(0) @map("opening_balance")
+  /// 보관 처리 시각. 보관된 계정은 새 거래에 선택할 수 없다 (기존 거래 보존)
+  archivedAt     DateTime?          @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([workspaceId, name])
+  @@map("financial_accounts")
+}
+
+/// 수입·지출 카테고리. 재정 모듈을 처음 사용할 때 기본 카테고리가 만들어진다.
+model TransactionCategory {
+  id          String          @id @default(uuid()) @db.Uuid
+  workspaceId String          @map("workspace_id") @db.Uuid
+  kind        TransactionKind
+  name        String          @db.VarChar(30)
+  sortOrder   Int             @default(0) @map("sort_order")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budget       Budget?
+
+  @@unique([workspaceId, kind, name])
+  @@map("transaction_categories")
+}
+
+/// 수입·지출 거래. amount는 항상 양수이며 kind로 방향을 구분한다.
+model Transaction {
+  id          String          @id @default(uuid()) @db.Uuid
+  workspaceId String          @map("workspace_id") @db.Uuid
+  kind        TransactionKind
+  /// 금액 (최소 화폐 단위 정수, > 0)
+  amount      BigInt
+  currency    String          @db.Char(3)
+  /// 거래일 (Workspace 시간대 기준 날짜)
+  occurredOn  DateTime        @map("occurred_on") @db.Date
+  accountId   String?         @map("account_id") @db.Uuid
+  categoryId  String?         @map("category_id") @db.Uuid
+  memo        String?         @db.VarChar(200)
+  /// 다른 모듈이 만든 거래의 출처 (예: shopping_item). 출처 모듈에서만 취소할 수 있다
+  sourceType  String?         @map("source_type") @db.VarChar(32)
+  sourceId    String?         @map("source_id") @db.Uuid
+  /// 취소(보정) 시각. 취소된 거래는 합계에서 제외되며 원본은 삭제하지 않는다
+  voidedAt    DateTime?       @map("voided_at") @db.Timestamptz(3)
+  createdById String?         @map("created_by_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  account   FinanceAccount?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  category  TransactionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, occurredOn(sort: Desc)])
+  @@index([workspaceId, sourceType, sourceId])
+  @@map("transactions")
+}
+
+/// 지출 카테고리별 월 예산 (매월 같은 금액 적용)
+model Budget {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  categoryId  String   @unique @map("category_id") @db.Uuid
+  /// 월 한도 (최소 화폐 단위 정수)
+  amount      BigInt
+  currency    String   @db.Char(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  category  TransactionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@map("budgets")
+}
+
+enum SpaceKind {
+  HOME
+  ROOM
+  FURNITURE
+  CONTAINER
+  OTHER
+}
+
+/// 계층형 공간 (집 > 방 > 수납장 > 서랍). 순환 참조는 서비스가 같은 트랜잭션에서 조상 경로로 검사한다.
+model Space {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  /// 상위 공간. NULL이면 최상위
+  parentId    String?   @map("parent_id") @db.Uuid
+  name        String    @db.VarChar(40)
+  kind        SpaceKind @default(OTHER)
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// 하위 공간이 있으면 삭제를 거부한다 (Restrict)
+  parent    Space?    @relation("SpaceTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Space[]   @relation("SpaceTree")
+  items     Item[]
+
+  @@index([workspaceId, parentId])
+  @@map("spaces")
+}
+
+enum ItemKind {
+  ASSET
+  CONSUMABLE
+  FOOD
+}
+
+enum MovementReason {
+  STOCK_IN
+  CONSUME
+  DISCARD
+  ADJUST
+  PURCHASE
+  PURCHASE_REVERT
+}
+
+/// 물건·자산·소모품·식재료. quantity는 inventory_movements.delta 합계와 항상 같다.
+model Item {
+  id            String    @id @default(uuid()) @db.Uuid
+  workspaceId   String    @map("workspace_id") @db.Uuid
+  name          String    @db.VarChar(60)
+  kind          ItemKind
+  /// 자유 분류 (예: 주방, 욕실, 전자기기)
+  category      String?   @db.VarChar(30)
+  /// 보관 위치 (spaces). 공간 삭제 시 NULL
+  spaceId       String?   @map("space_id") @db.Uuid
+  /// 현재 수량 (>= 0). 반드시 movement 삽입과 같은 트랜잭션에서 원자적으로 갱신
+  quantity      Int       @default(0)
+  unit          String    @default("개") @db.VarChar(10)
+  /// 최소 재고. quantity <= min_quantity 이면 재고 부족
+  minQuantity   Int?      @map("min_quantity")
+  purchasedOn   DateTime? @map("purchased_on") @db.Date
+  /// 구매 가격 (최소 화폐 단위 정수)
+  purchasePrice BigInt?   @map("purchase_price")
+  currency      String?   @db.Char(3)
+  warrantyUntil DateTime? @map("warranty_until") @db.Date
+  memo          String?   @db.VarChar(500)
+  /// 대표 사진 (files)
+  imageFileId   String?   @map("image_file_id") @db.Uuid
+  /// 낙관적 잠금 버전 (속성 수정 시 증가, 수량 변경과는 무관)
+  version       Int       @default(0)
+  createdById   String?   @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace     Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  space         Space?              @relation(fields: [spaceId], references: [id], onDelete: SetNull)
+  image         StoredFile?         @relation(fields: [imageFileId], references: [id], onDelete: SetNull)
+  movements     InventoryMovement[]
+  foodBatches   FoodBatch[]
+  shoppingItems ShoppingItem[]
+
+  @@index([workspaceId, name])
+  @@index([workspaceId, spaceId])
+  @@map("items")
+}
+
+/// 재고 변동 이력 (추가 전용). 수정·삭제하지 않고 반대 movement로 보정한다.
+model InventoryMovement {
+  id            String         @id @default(uuid()) @db.Uuid
+  workspaceId   String         @map("workspace_id") @db.Uuid
+  itemId        String         @map("item_id") @db.Uuid
+  /// 변동량 (0 아님, 감소는 음수)
+  delta         Int
+  /// 변동 직후 수량
+  quantityAfter Int            @map("quantity_after")
+  reason        MovementReason
+  note          String?        @db.VarChar(200)
+  /// 다른 모듈이 만든 변동의 출처 (food_batch, shopping_item)
+  sourceType    String?        @map("source_type") @db.VarChar(32)
+  sourceId      String?        @map("source_id") @db.Uuid
+  actorId       String?        @map("actor_id") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId, createdAt(sort: Desc)])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("inventory_movements")
+}
+
+enum FoodStorage {
+  FRIDGE
+  FREEZER
+  PANTRY
+}
+
+enum FoodBatchStatus {
+  ACTIVE
+  CONSUMED
+  DISCARDED
+}
+
+/// 식재료 구매 단위(배치). 활성 배치 수량 합계 = 해당 FOOD 물건의 재고 수량.
+model FoodBatch {
+  id                String          @id @default(uuid()) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  itemId            String          @map("item_id") @db.Uuid
+  /// 처음 넣은 수량
+  initialQuantity   Int             @map("initial_quantity")
+  /// 남은 수량 (>= 0). 소비·폐기 시 조건부 원자적 감소
+  quantity          Int
+  /// 폐기된 누적 수량
+  discardedQuantity Int             @default(0) @map("discarded_quantity")
+  storage           FoodStorage
+  /// 소비기한
+  expiresOn         DateTime?       @map("expires_on") @db.Date
+  /// 개봉일
+  openedOn          DateTime?       @map("opened_on") @db.Date
+  status            FoodBatchStatus @default(ACTIVE)
+  /// 장보기에서 들어온 배치면 shopping_items.id
+  sourceType        String?         @map("source_type") @db.VarChar(32)
+  sourceId          String?         @map("source_id") @db.Uuid
+  createdById       String?         @map("created_by_id") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status, expiresOn])
+  @@index([itemId])
+  @@map("food_batches")
+}
+
+enum ShoppingStatus {
+  OPEN
+  PURCHASED
+}
+
+/// 공동 장보기 목록 항목 (Workspace당 하나의 목록). 구매 완료 시 재고·식재료·지출에 반영한다.
+model ShoppingItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  workspaceId     String         @map("workspace_id") @db.Uuid
+  name            String         @db.VarChar(60)
+  quantity        Int            @default(1)
+  unit            String         @default("개") @db.VarChar(10)
+  /// 연결된 물건 (구매 시 재고 입고 대상)
+  itemId          String?        @map("item_id") @db.Uuid
+  note            String?        @db.VarChar(200)
+  /// OPEN → PURCHASED 전이는 조건부 갱신으로 한 번만 일어난다 (멱등)
+  status          ShoppingStatus @default(OPEN)
+  purchasedAt     DateTime?      @map("purchased_at") @db.Timestamptz(3)
+  purchasedById   String?        @map("purchased_by_id") @db.Uuid
+  /// 결제 금액 (최소 화폐 단위 정수)
+  purchaseAmount  BigInt?        @map("purchase_amount")
+  currency        String?        @db.Char(3)
+  /// 구매 시 만든 지출 거래 (transactions.id, 논리 참조)
+  transactionId   String?        @map("transaction_id") @db.Uuid
+  /// 구매 시 만든 식재료 배치 (food_batches.id, 논리 참조)
+  foodBatchId     String?        @map("food_batch_id") @db.Uuid
+  /// 구매 시 재고에 입고했는지 (취소 시 보정 대상)
+  stockedQuantity Int?           @map("stocked_quantity")
+  createdById     String?        @map("created_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  item      Item?     @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status, createdAt(sort: Desc)])
+  @@map("shopping_items")
+}
+
+/// 업로드 파일 메타데이터. 실제 바이트는 S3 호환 스토리지(storage_key)에 있다.
+model StoredFile {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  /// 스토리지 객체 키 (workspaces/{workspaceId}/{fileId})
+  storageKey   String   @unique @map("storage_key") @db.VarChar(200)
+  /// 원본 파일 이름 (표시용)
+  originalName String   @map("original_name") @db.VarChar(200)
+  /// 서버가 내용(매직 바이트)으로 판별한 MIME 타입
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  size         Int
+  /// 용도 (item_image)
+  purpose      String   @db.VarChar(32)
+  uploadedById String?  @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  items     Item[]
+
+  @@index([workspaceId])
+  @@map("files")
 }

@@ -25,8 +25,8 @@ test('module registry: dependency prompt, sidebar menu, planned module page', as
   const nav = page.getByRole('navigation', { name: '주 메뉴' }).first();
   await nav.getByRole('link', { name: /냉장고/ }).click();
   await expect(page.getByRole('heading', { name: '냉장고' })).toBeVisible();
-  await expect(page.getByText('Phase 2 예정').first()).toBeVisible();
-  await expect(page.getByText('배치별 소비기한·개봉일')).toBeVisible();
+  // Phase 2부터 냉장고는 실제 화면 (빈 상태)
+  await expect(page.getByText('보관 중인 식재료가 없습니다')).toBeVisible();
 
   // 의존 모듈을 끄면 함께 꺼짐 확인
   await page.goto(`${base}/modules`);
@@ -51,8 +51,8 @@ test('dashboard: remove and re-add a widget, persisted after reload', async ({ p
   await page.getByRole('button', { name: '편집' }).click();
   await page.getByRole('button', { name: '위젯 추가' }).click();
   const picker = page.getByRole('dialog', { name: '위젯 추가' });
-  await expect(picker.getByText('소비기한 임박', { exact: true })).toBeVisible();
-  await expect(picker.getByRole('button', { name: /소비기한 임박/ })).toBeDisabled(); // 예정 위젯은 추가 불가
+  await expect(picker.getByText('오늘의 일정', { exact: true })).toBeVisible();
+  await expect(picker.getByRole('button', { name: /오늘의 일정/ })).toBeDisabled(); // 예정 위젯은 추가 불가
   await picker.getByRole('button', { name: /최근 활동/ }).click();
   await page.getByRole('button', { name: '완료' }).click();
   await page.reload();

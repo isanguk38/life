@@ -28,9 +28,22 @@ import { env, isProduction } from './infrastructure/env';
 import { PrismaModule } from './infrastructure/prisma.service';
 import { DashboardController } from './modules/dashboard/dashboard.controller';
 import { DashboardService } from './modules/dashboard/dashboard.service';
+import { FilesController } from './modules/files/files.controller';
+import { FilesService } from './modules/files/files.service';
+import { StorageService } from './modules/files/storage.service';
+import { FinanceController } from './modules/finance/finance.controller';
+import { FinanceService } from './modules/finance/finance.service';
+import { FoodController } from './modules/food/food.controller';
+import { FoodService } from './modules/food/food.service';
+import { InventoryController } from './modules/inventory/inventory.controller';
+import { InventoryService } from './modules/inventory/inventory.service';
+import { ShoppingController } from './modules/shopping/shopping.controller';
+import { ShoppingService } from './modules/shopping/shopping.service';
+import { SpaceController } from './modules/space/space.controller';
+import { SpaceService } from './modules/space/space.service';
 
 /**
- * Phase 1: core 시스템 + dashboard 모듈.
+ * Phase 1: core 시스템 + dashboard 모듈. Phase 2: finance, space, inventory, food, shopping, files.
  * 도메인 모듈이 늘어나면 core/* 와 modules/* 를 각각 Nest 모듈로 묶어 분리한다.
  */
 @Module({
@@ -72,6 +85,12 @@ import { DashboardService } from './modules/dashboard/dashboard.service';
     InvitationAcceptController,
     ModuleRegistryController,
     DashboardController,
+    FilesController,
+    FinanceController,
+    SpaceController,
+    InventoryController,
+    FoodController,
+    ShoppingController,
   ],
   providers: [
     // 전역 가드 순서: Rate limit → CSRF → 인증
@@ -89,6 +108,13 @@ import { DashboardService } from './modules/dashboard/dashboard.service';
     WorkspaceGuard,
     ModuleRegistryService,
     DashboardService,
+    StorageService,
+    FilesService,
+    FinanceService,
+    SpaceService,
+    InventoryService,
+    FoodService,
+    ShoppingService,
   ],
 })
 export class AppModule {}

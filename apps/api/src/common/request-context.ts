@@ -1,5 +1,5 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
-import type { WorkspaceRole } from '@life-os/contracts';
+import type { ModuleKey, WorkspaceRole } from '@life-os/contracts';
 import type { Request } from 'express';
 import { Errors } from './app-error';
 
@@ -26,6 +26,10 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 export const REQUIRED_ROLE = 'lifeos:requiredRole';
 /** WorkspaceGuard가 검사할 최소 역할 (기본 VIEWER) */
 export const RequireRole = (role: WorkspaceRole) => SetMetadata(REQUIRED_ROLE, role);
+
+export const REQUIRED_MODULE = 'lifeos:requiredModule';
+/** WorkspaceGuard가 해당 모듈이 이 Workspace에서 켜져 있는지 검사한다 (꺼져 있으면 403 MODULE_DISABLED) */
+export const RequireModule = (key: ModuleKey) => SetMetadata(REQUIRED_MODULE, key);
 
 /** 인증된 사용자 */
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => {

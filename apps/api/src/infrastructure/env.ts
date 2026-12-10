@@ -14,6 +14,12 @@ const envSchema = z.object({
   GLOBAL_RATE_LIMIT: z.coerce.number().int().min(1).default(300),
   /** Express trust proxy 설정. 로컬 Next 프록시는 loopback, Docker+Nginx는 uniquelocal */
   TRUST_PROXY: z.string().default('loopback'),
+  /** S3 호환 파일 저장소. 엔드포인트·키가 없으면 파일 업로드는 503 FILE_STORAGE_UNAVAILABLE */
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().min(3).max(63).default('lifeos'),
+  S3_ACCESS_KEY: z.string().min(1).optional(),
+  S3_SECRET_KEY: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

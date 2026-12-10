@@ -35,12 +35,12 @@ interface ModuleManifest {
 | key | 이름 | 의존 | 상태 |
 | --- | --- | --- | --- |
 | dashboard | 홈 | – | available (core) |
-| finance | 재정 | – | planned (P2) |
+| finance | 재정 | – | available (P2) |
 | subscription | 구독 | finance | planned (P3) |
-| space | 우리 집 | – | planned (P2) |
-| inventory | 물건 | – | planned (P2) |
-| food | 냉장고 | inventory | planned (P2) |
-| shopping | 장보기 | inventory | planned (P2) |
+| space | 우리 집 | – | available (P2) |
+| inventory | 물건 | – | available (P2) |
+| food | 냉장고 | inventory | available (P2) |
+| shopping | 장보기 | inventory | available (P2) |
 | calendar | 일정 | – | planned (P3) |
 | tasks | 할 일 | – | planned (P3) |
 | maintenance | 유지보수 | calendar | planned (P3) |
@@ -53,6 +53,10 @@ interface ModuleManifest {
 
 `planned` 모듈도 활성화할 수 있다. 활성화하면 메뉴에 "예정" 배지로 나타나고,
 모듈 페이지는 해당 Phase에 구현될 기능 목록을 안내한다. 실제 데이터 기능은 없다.
+
+`available` 모듈은 켜져 있을 때 `apps/web/src/modules/module-pages.tsx`에 등록된 실제 화면을 보여 주고,
+아직 남은 기능(`plannedFeatures`)은 화면 아래 "앞으로 추가될 기능"으로 표시한다.
+꺼진 모듈의 API는 서버에서 403 `MODULE_DISABLED`로 거부한다 (`@RequireModule`, WorkspaceGuard). 끄더라도 데이터는 삭제하지 않는다.
 
 ## 4. 활성화 규칙
 

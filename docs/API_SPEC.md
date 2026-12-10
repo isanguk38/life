@@ -24,7 +24,7 @@
 
 전체 목록: `packages/contracts/src/errors.ts`.
 
-## 엔드포인트 (Phase 1)
+## 엔드포인트 (Phase 1~2)
 
 ### Auth
 
@@ -80,6 +80,65 @@
 | GET | `/workspaces/:wid/dashboard` | VIEWER | 내 대시보드 (없으면 기본 배치로 생성) |
 | PUT | `/workspaces/:wid/dashboard` | VIEWER | `{ version, widgets: [{ id?, type, layouts, settings? }] }` 전체 교체, 낙관적 잠금 |
 | GET | `/workspaces/:wid/activity` | VIEWER | 감사 로그 기반 최근 활동 `?limit&cursor` |
+
+### Phase 2 생활 모듈 공통
+
+- 경로 접두사 `/workspaces/:wid`. 조회는 VIEWER, 변경은 MEMBER 이상. 모듈이 꺼져 있으면 403 `MODULE_DISABLED`.
+- 금액은 정수 최소 화폐 단위(KRW는 원) number, 날짜는 `YYYY-MM-DD` (Workspace 시간대 기준).
+- 다른 Workspace의 계정·카테고리·장소·물건 ID를 참조하면 404.
+
+### Finance (`finance`)
+
+| Method | Path | 설명 |
+| --- | --- | --- |
+| GET | `/finance/summary?month=YYYY-MM` | 수입·지출·남은 돈, 지난달 지출, 카테고리별 지출·예산 |
+| GET/POST | `/finance/accounts` | 계정 목록(잔액 포함) / 생성 |
+| PATCH | `/finance/accounts/:id` | 이름·종류·보관 |
+| GET/POST | `/finance/categories` | 카테고리 (첫 조회 시 기본 카테고리 생성) |
+| PATCH/DELETE | `/finance/categories/:id` | 이름 변경 / 삭제 (거래는 미분류로) |
+| PUT/DELETE | `/finance/budgets/:categoryId` | 월 예산 설정 / 해제 |
+| GET | `/finance/transactions?month&kind&categoryId&accountId&limit&cursor` | 거래 목록 (무효 거래 포함, `voided`) |
+| POST/PATCH/DELETE | `/finance/transactions[/:id]` | 직접 기록한 거래만 수정·삭제 가능 (출처 있는 거래 → 409 `TRANSACTION_MANAGED_BY_SOURCE`) |
+
+### Space (`space`)
+
+| GET/POST | `/spaces` | 트리 전체 / 생성 (`parentId`, 최대 깊이 6) |
+| --- | --- | --- |
+| PATCH | `/spaces/:id` | 이름·종류·이동 (순환 → 409 `SPACE_CYCLE`, 깊이 초과 → 409 `SPACE_DEPTH_EXCEEDED`) |
+| DELETE | `/spaces/:id` | 하위 장소가 있으면 409 `SPACE_HAS_CHILDREN`, 물건은 위치 없음으로 |
+
+### Inventory (`inventory`)
+
+| GET | `/items?q&kind&spaceId&lowStock&limit&cursor` | 물건 목록 (이름순 커서) |
+| --- | --- | --- |
+| POST | `/items` | 생성 (처음 수량은 STOCK_IN 이력) |
+| GET/PATCH/DELETE | `/items/:id` | 조회 / 수정(`version` 필수, 충돌 → 409 `VERSION_CONFLICT`) / 삭제 |
+| GET/POST | `/items/:id/movements` | 이력 / 수동 입출고 (부족 → 409 `INVENTORY_INSUFFICIENT`) |
+
+### Food (`food`)
+
+| GET | `/food/batches?status=ACTIVE\|CLOSED&storage` | 배치 목록 (소비기한 순) |
+| --- | --- | --- |
+| POST | `/food/batches` | `itemId` 또는 `name`(새 식재료) 중 하나 |
+| PATCH | `/food/batches/:id` | 보관·소비기한·개봉일 |
+| POST | `/food/batches/:id/use` | `{ quantity, discard }` 사용·폐기 (종료된 배치 → 409 `FOOD_BATCH_CLOSED`) |
+
+### Shopping (`shopping`)
+
+| GET/POST | `/shopping/items` | 목록(살 것 + 최근 구매) / 추가 |
+| --- | --- | --- |
+| PATCH/DELETE | `/shopping/items/:id` | OPEN 항목만 (`SHOPPING_ITEM_PURCHASED`) |
+| POST | `/shopping/items/:id/purchase` | `{ amount?, accountId?, categoryId?, addToInventory, storage?, expiresOn? }` → 재고/냉장고/지출 반영. 중복 요청은 `alreadyProcessed: true` |
+| POST | `/shopping/items/:id/revert` | 구매 취소 + 보정 (`SHOPPING_ITEM_NOT_PURCHASED`) |
+
+### Files
+
+| POST | `/files?purpose=item_image` | multipart `file`, JPEG/PNG/WEBP 5MB 이하 (매직 바이트 검사). MEMBER |
+| --- | --- | --- |
+| GET | `/files/:id/content` | 멤버만, API가 스트리밍 (공개 URL 없음) |
+| DELETE | `/files/:id` | MEMBER |
+
+저장소가 설정되지 않으면 503 `FILE_STORAGE_UNAVAILABLE`.
 
 ### Health
 

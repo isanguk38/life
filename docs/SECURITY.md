@@ -48,7 +48,11 @@
 - 로그 redact: `password*`, `token`, `authorization`, `cookie`, `set-cookie`, `refreshToken`, `csrf`.
 - 감사 로그 metadata에 비밀번호·토큰 저장 금지. IP는 저장하지 않고 세션에만 user-agent 요약 저장.
 - 초대 토큰·refresh 토큰은 해시만 저장, 원문은 발급 응답에서 한 번만 노출.
-- 재정·건강·문서 데이터(Phase 2, 6)는 Workspace 가시성(`private` 기본)을 별도 필드로 두어 가족 공간에 자동 공개하지 않는다.
+- 재정·건강·문서 데이터는 Workspace 가시성(`private` 기본)을 별도 필드로 두어 가족 공간에 자동 공개하지 않는다 (예정, Phase 5).
+  **Phase 2 현재: 재정 데이터는 같은 Workspace의 모든 멤버(VIEWER 포함)가 조회할 수 있다.** 개인 재정은 개인 공간에 기록하도록 안내한다.
+- 업로드 파일(Phase 2): 확장자·Content-Type이 아닌 **매직 바이트**로 JPEG/PNG/WEBP만 허용, 5MB 제한(413 `FILE_TOO_LARGE`),
+  저장 키는 서버가 생성(`workspaces/{ws}/{uuid}`, 원본 파일명은 메타데이터만), 다운로드는 API가 멤버십 확인 후 스트리밍
+  (`Cache-Control: private`, `X-Content-Type-Options: nosniff`). 버킷은 공개하지 않는다.
 - 민감 문서 파일은 서버측 암호화(SSE) + 서명 URL(짧은 만료) + 다운로드 감사 로그 (Phase 6).
 - 사용자 데이터를 동의 없이 외부 AI 서비스로 전송하지 않는다.
 

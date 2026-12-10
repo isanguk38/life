@@ -11,6 +11,7 @@ import { useNow } from '@/lib/hooks';
 import { ModuleIcon } from '@/lib/icons';
 import { useActivity } from '@/lib/queries';
 import { formatLongDate, greeting, hourIn, relativeTime } from '@/lib/utils';
+import { LIFE_WIDGET_COMPONENTS } from './life-widgets';
 
 function WelcomeWidget() {
   const { me, workspace } = useWorkspaceContext();
@@ -91,7 +92,9 @@ function describeActivity(item: ActivityDto): string {
     const to = item.metadata.to as keyof typeof ROLE_LABEL | undefined;
     return to ? `멤버 역할을 ${ROLE_LABEL[to]}(으)로 변경했습니다` : label;
   }
-  return label;
+  // 생활 모듈 기록은 대상 이름을 함께 표시 (예: 식재료를 넣었습니다 (우유))
+  const name = typeof item.metadata.name === 'string' ? item.metadata.name : null;
+  return name ? `${label} (${name})` : label;
 }
 
 function ActivityWidget() {
@@ -132,5 +135,6 @@ export const WIDGET_COMPONENTS: Partial<Record<WidgetType, () => React.ReactElem
   'core.workspace-summary': SummaryWidget,
   'core.modules': ModulesWidget,
   'core.activity': ActivityWidget,
+  ...LIFE_WIDGET_COMPONENTS,
 };
 

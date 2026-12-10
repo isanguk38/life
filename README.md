@@ -12,8 +12,8 @@
 
 ```powershell
 pnpm install
-copy .env.example .env   # 비밀값(POSTGRES_PASSWORD, JWT_ACCESS_SECRET)을 직접 채운다
-docker compose up -d postgres redis
+copy .env.example .env   # 비밀값(POSTGRES_PASSWORD, JWT_ACCESS_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY)을 직접 채운다
+docker compose up -d postgres redis storage   # storage = RustFS (S3 호환, 사진 업로드)
 pnpm build:packages      # contracts, database(Prisma Client) 빌드
 pnpm db:deploy           # 개발 DB(lifeos)에 마이그레이션 적용 (스키마 변경 시 pnpm db:migrate)
 pnpm --filter @life-os/database migrate:test   # 테스트 DB(lifeos_test)에 마이그레이션 적용

@@ -43,7 +43,7 @@ export interface ModuleManifest {
   isCore: boolean;
   dependencies: ModuleKey[];
   navOrder: number;
-  /** 구현 예정 기능 요약 (planned 모듈 페이지 안내용) */
+  /** planned 모듈: 구현 예정 기능 요약. available 모듈: 아직 남은 예정 기능 (화면에 '예정'으로 표시) */
   plannedFeatures: string[];
   /** 발행 예정 도메인 이벤트 (docs/EVENT_SPEC.md) */
   events: string[];
@@ -61,8 +61,8 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
   }),
   m({
     key: 'finance', name: '재정', description: '수입·지출, 예산, 금융 계정과 공동 생활비',
-    icon: 'wallet', category: 'life', status: 'planned', phase: 2, isCore: false, dependencies: [], navOrder: 10,
-    plannedFeatures: ['수입·지출 기록', '카테고리별 월간 예산', '금융 계정 수동 관리', '공동 생활비', '기간별 소비 분석', '구매 물건 연동'],
+    icon: 'wallet', category: 'life', status: 'available', phase: 2, isCore: false, dependencies: [], navOrder: 10,
+    plannedFeatures: ['공동 생활비 정산 (Phase 5)', '예산 초과 알림 (Phase 4)', '다중 통화', '기간별 상세 분석 차트'],
     events: ['transaction.created', 'budget.exceeded'], automationActions: ['finance.create_transaction'],
   }),
   m({
@@ -73,27 +73,27 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
   }),
   m({
     key: 'space', name: '우리 집', description: '집 > 방 > 수납장 > 서랍 계층으로 실제 공간을 구성',
-    icon: 'house', category: 'home', status: 'planned', phase: 2, isCore: false, dependencies: [], navOrder: 20,
-    plannedFeatures: ['계층형 공간 관리', '공간별 물건 보기', '2D 평면도 편집기(Phase 6)'],
+    icon: 'house', category: 'home', status: 'available', phase: 2, isCore: false, dependencies: [], navOrder: 20,
+    plannedFeatures: ['2D 평면도 편집기 (Phase 6)', '장소 QR (Phase 5)'],
     events: [], automationActions: [],
   }),
   m({
     key: 'inventory', name: '물건', description: '물건·자산과 소모성 재고, 보관 위치와 이력',
-    icon: 'package', category: 'home', status: 'planned', phase: 2, isCore: false, dependencies: [], navOrder: 21,
-    plannedFeatures: ['물건·자산 등록', '보관 위치 연결', '보증기간 관리', '재고 수량·최소 재고', '입고·소비·폐기·이동 이력'],
+    icon: 'package', category: 'home', status: 'available', phase: 2, isCore: false, dependencies: [], navOrder: 21,
+    plannedFeatures: ['보증 만료 알림 (Phase 4)', '재고 부족 시 장보기 자동 추가 (Phase 4)', '바코드 스캔 (Phase 5)'],
     events: ['item.created', 'item.updated', 'item.deleted', 'inventory.changed', 'inventory.depleted'],
     automationActions: ['inventory.adjust'],
   }),
   m({
     key: 'food', name: '냉장고', description: '식재료 구매 단위별 소비기한과 보관 상태',
-    icon: 'refrigerator', category: 'home', status: 'planned', phase: 2, isCore: false, dependencies: ['inventory'], navOrder: 22,
-    plannedFeatures: ['냉장·냉동·실온 구분', '배치별 소비기한·개봉일', '소비·폐기 처리', '임박 알림', '폐기 비용 분석'],
+    icon: 'refrigerator', category: 'home', status: 'available', phase: 2, isCore: false, dependencies: ['inventory'], navOrder: 22,
+    plannedFeatures: ['소비기한 임박 알림 (Phase 4)', '폐기 비용 분석'],
     events: ['food.expiring'], automationActions: [],
   }),
   m({
     key: 'shopping', name: '장보기', description: '공동 장보기 목록과 구매 완료 → 재고·지출 연동',
-    icon: 'shopping-cart', category: 'home', status: 'planned', phase: 2, isCore: false, dependencies: ['inventory'], navOrder: 23,
-    plannedFeatures: ['공동 장보기 목록', '구매 완료 체크', '구매 시 재고·지출 자동 반영', '반복 구매 상품', '가격 비교'],
+    icon: 'shopping-cart', category: 'home', status: 'available', phase: 2, isCore: false, dependencies: ['inventory'], navOrder: 23,
+    plannedFeatures: ['반복 구매 상품', '가격 비교', '실시간 동시 편집 (Phase 5)'],
     events: ['shopping.purchased'], automationActions: ['shopping.add_item'],
   }),
   m({

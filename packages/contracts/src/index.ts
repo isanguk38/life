@@ -5,3 +5,5 @@ export * from './module-rules';
 export * from './widgets';
 export * from './api';
 export * from './activity-labels';
+export * from './life';
+export * from './life-rules';

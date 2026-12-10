@@ -1,8 +1,9 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { hasRole, WorkspaceRole } from '@life-os/contracts';
+import { getModule, hasRole, ModuleKey, WorkspaceRole } from '@life-os/contracts';
 import { AppError, Errors } from '../../common/app-error';
-import { AppRequest, REQUIRED_ROLE } from '../../common/request-context';
+import { AppRequest, REQUIRED_MODULE, REQUIRED_ROLE } from '../../common/request-context';
+import { ModuleRegistryService } from '../module-registry/module-registry.service';
 import { PrismaService } from '../../infrastructure/prisma.service';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,6 +19,7 @@ export class WorkspaceGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
+    private readonly modules: ModuleRegistryService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,6 +41,11 @@ export class WorkspaceGuard implements CanActivate {
       this.reflector.getAllAndOverride<WorkspaceRole | undefined>(REQUIRED_ROLE, [context.getHandler(), context.getClass()]) ??
       'VIEWER';
     if (!hasRole(membership.role, required)) throw Errors.roleInsufficient(required);
+
+    const moduleKey = this.reflector.getAllAndOverride<ModuleKey | undefined>(REQUIRED_MODULE, [context.getHandler(), context.getClass()]);
+    if (moduleKey && !(await this.modules.isEnabled(workspaceId, moduleKey))) {
+      throw new AppError('MODULE_DISABLED', 403, `'${getModule(moduleKey)?.name ?? moduleKey}' 모듈이 꺼져 있습니다`, { module: moduleKey });
+    }
 
     req.member = { workspaceId, userId: req.auth.userId, role: membership.role };
     return true;

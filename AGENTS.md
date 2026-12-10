@@ -79,6 +79,15 @@
 | module-registry | `apps/api/src/core/module-registry` | modules, workspace_modules |
 | audit | `apps/api/src/core/audit` | audit_logs |
 | dashboard | `apps/api/src/modules/dashboard` | dashboards, dashboard_widgets |
+| finance | `apps/api/src/modules/finance` | financial_accounts, transaction_categories, transactions, budgets |
+| space | `apps/api/src/modules/space` | spaces |
+| inventory | `apps/api/src/modules/inventory` | items, inventory_movements |
+| food | `apps/api/src/modules/food` | food_batches |
+| shopping | `apps/api/src/modules/shopping` | shopping_items |
+| files | `apps/api/src/modules/files` | files (+ S3 객체) |
+
+다른 모듈 데이터가 필요하면 그 모듈 서비스의 공개 메서드(`tx`를 받는)를 호출한다. 예: 장보기 구매 → `InventoryService.applyMovement`,
+`FoodService.createFromSource`, `FinanceService.createFromSource`. Phase 3부터 Outbox 이벤트로 교체한다.
 
 ## 작업 완료 보고
 

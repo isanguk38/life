@@ -47,6 +47,13 @@ interface DomainEvent<T> {
 
 ## 4. 구매 완료 시나리오 정합성 (Phase 2~3)
 
+**Phase 2 구현 (현재)**: Outbox가 아직 없으므로 Shopping 서비스가 Inventory·Food·Finance의 공개 서비스 메서드를
+**같은 DB 트랜잭션**으로 호출한다 (다른 모듈 테이블 직접 접근은 하지 않음). 멱등성은 조건부 상태 갱신으로 보장한다.
+취소는 반대 movement(PURCHASE_REVERT), 손대지 않은 배치 삭제 또는 수량 차감, 거래 `voided_at` 표시로 보정한다.
+Phase 3에서 아래 이벤트 방식으로 교체한다.
+
+**Phase 3 목표 설계**:
+
 `shopping.purchased`는 클라이언트 Idempotency-Key와 함께 처리한다.
 
 1. Shopping 서비스: `shopping_list_items` 상태를 `purchased`로 조건부 갱신 (`WHERE status = 'open'`), 0행이면 이미 처리됨 → 기존 결과 반환.

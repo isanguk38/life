@@ -58,6 +58,13 @@ export class WorkspacesService {
     return workspace;
   }
 
+  /** 다른 모듈이 쓰는 Workspace 기준값 (통화, 시간대) */
+  async getSettings(workspaceId: string, db: Tx | PrismaService = this.prisma): Promise<{ currency: string; timezone: string }> {
+    const ws = await db.workspace.findUnique({ where: { id: workspaceId }, select: { currency: true, timezone: true } });
+    if (!ws) throw new AppError('WORKSPACE_NOT_FOUND', 404, '공간을 찾을 수 없습니다');
+    return ws;
+  }
+
   async listForUser(userId: string): Promise<WorkspaceDto[]> {
     const memberships = await this.prisma.workspaceMember.findMany({
       where: { userId },

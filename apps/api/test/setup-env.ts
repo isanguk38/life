@@ -11,3 +11,5 @@ process.env.NODE_ENV = 'test';
 process.env.LOG_LEVEL = 'silent';
 process.env.AUTH_RATE_LIMIT = '100000';
 process.env.GLOBAL_RATE_LIMIT = '100000';
+// 파일 업로드 테스트는 개발 버킷과 분리된 테스트 버킷을 쓴다
+process.env.S3_BUCKET = 'lifeos-test';

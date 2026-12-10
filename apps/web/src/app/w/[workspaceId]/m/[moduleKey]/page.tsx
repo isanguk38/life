@@ -3,6 +3,7 @@
 import { CircleDashed } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { Suspense } from 'react';
 import { toast } from 'sonner';
 import { useWorkspaceContext } from '@/components/shell/workspace-context';
 import { Button } from '@/components/ui/button';
@@ -11,10 +12,12 @@ import { EmptyState } from '@/components/ui/states';
 import { isApiError } from '@/lib/api';
 import { ModuleIcon } from '@/lib/icons';
 import { useSetModule } from '@/lib/queries';
+import { MODULE_PAGES } from '@/modules/module-pages';
 
 /**
- * 모듈 페이지 진입점. 도메인 모듈이 구현되면 key별 실제 화면으로 교체된다.
- * Phase 1에서는 모든 도메인 모듈이 planned 상태이므로 구현 예정 범위를 안내한다.
+ * 모듈 페이지 진입점.
+ * - 구현된 모듈 + 켜져 있음 → 모듈 화면 (MODULE_PAGES)
+ * - 꺼져 있음 → 켜기 안내 / planned 모듈 → 구현 예정 범위 안내
  */
 export default function ModulePage() {
   const { moduleKey } = useParams<{ moduleKey: string }>();
@@ -24,6 +27,23 @@ export default function ModulePage() {
 
   if (!mod || mod.isCore) {
     return <EmptyState icon={CircleDashed} title="알 수 없는 모듈입니다" action={<Button asChild variant="secondary" size="sm"><Link href={`${base}/modules`}>모듈 목록</Link></Button>} />;
+  }
+
+  const Page = MODULE_PAGES[mod.key];
+  if (Page && mod.status === 'available' && mod.enabled) {
+    return (
+      <>
+        <Suspense>
+          <Page />
+        </Suspense>
+        {mod.plannedFeatures.length > 0 && (
+          <aside className="mt-10 border-t border-border pt-4" aria-label="예정 기능">
+            <p className="text-caption text-fg-subtle">앞으로 추가될 기능</p>
+            <p className="mt-1 text-[12px] leading-5 text-fg-muted">{mod.plannedFeatures.join(' · ')}</p>
+          </aside>
+        )}
+      </>
+    );
   }
 
   return (

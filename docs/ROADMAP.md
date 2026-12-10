@@ -3,7 +3,7 @@
 | Phase | 범위 | 상태 |
 | --- | --- | --- |
 | 1 Platform Foundation | 모노레포, Docker 구성, DB, 가입/로그인/세션, Workspace·초대·RBAC, Module Registry, 디자인 시스템, PC·모바일 레이아웃, 위젯 대시보드, 감사 로그 | **완료 (2026-12-10)** |
-| 2 Core Life Modules | Finance, Home Space, Inventory, Food, Shopping, 파일 업로드(S3) | 예정 |
+| 2 Core Life Modules | Finance, Home Space, Inventory, Food, Shopping, 파일 업로드(S3) | **완료 (2026-12-10)** |
 | 3 Connected Life | Life Graph, Outbox/Domain Events, Worker, Calendar, Tasks, Maintenance, Subscription, 통합 검색 v1 | 예정 |
 | 4 Automation | Rule Engine, Scheduler, Action Engine, Notification(Web Push), React Flow 편집기, 실행 이력 | 예정 |
 | 5 Shared Life | 가족 기능 고도화, 소유권 이전, WebSocket 실시간 동기화, Life QR, PWA 설치·카메라 스캔 | 예정 |
@@ -28,3 +28,21 @@
 | 12 | Docker Compose, Nginx, 문서 갱신 | 루트 |
 
 완료 기준: 설치 → 마이그레이션 → 테스트 → 로컬 실행이 문서대로 동작.
+
+## Phase 2 결과
+
+| # | 작업 | 산출물 |
+| --- | --- | --- |
+| 1 | 스키마: 재정(계정·카테고리·거래·예산), 장소 트리, 물건·재고 이력, 식재료 배치, 장보기, 파일 + CHECK 제약 | `20261210063244_phase2_life_modules` |
+| 2 | 계약: Zod 스키마·DTO, 순수 규칙(`life-rules.ts`: 날짜·소비기한·재고 부족·장소 트리·금액) | `packages/contracts` |
+| 3 | 모듈 활성 검사 `@RequireModule` (꺼진 모듈 API → 403 `MODULE_DISABLED`) | `common/request-context.ts`, `WorkspaceGuard` |
+| 4 | Finance / Space / Inventory / Food / Shopping / Files API | `apps/api/src/modules/*` |
+| 5 | 장보기 구매 완료 → 재고 입고·냉장고 배치·지출 기록을 **한 트랜잭션**으로, 취소는 보정 레코드로 | `shopping.service.ts` |
+| 6 | 파일: RustFS(S3 호환) + API 프록시 다운로드, 매직 바이트 검사 | `modules/files`, `docker-compose.yml` |
+| 7 | Web: 5개 모듈 화면, 위젯 5종, 빠른 기록 연동 | `apps/web/src/modules`, `components/dashboard/life-widgets.tsx` |
+| 8 | 테스트: 계약 단위, API e2e(통합·권한·동시성), Playwright(Phase 2 흐름) | `apps/api/test/life-*.e2e-spec.ts`, `apps/web/e2e/life.spec.ts` |
+
+Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
+- 모듈 간 연동은 Outbox 이벤트가 아니라 **같은 트랜잭션 안의 공개 서비스 메서드 호출**로 처리한다 (EVENT_SPEC §4).
+- 장보기 목록은 Workspace당 하나(shopping_items). 목록 여러 개는 필요 시 추가.
+- 통화는 Workspace 기본 통화 하나.

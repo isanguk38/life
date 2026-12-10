@@ -57,6 +57,16 @@ export class ModuleRegistryService implements OnModuleInit {
     return set;
   }
 
+  /** 모듈이 이 Workspace에서 켜져 있는지 (core는 항상 true). 다른 모듈의 연동 여부 판단에도 쓴다 */
+  async isEnabled(workspaceId: string, key: ModuleKey, db: Tx | PrismaService = this.prisma): Promise<boolean> {
+    if (getModule(key)?.isCore) return true;
+    const row = await db.workspaceModule.findUnique({
+      where: { workspaceId_moduleKey: { workspaceId, moduleKey: key } },
+      select: { enabled: true },
+    });
+    return row?.enabled === true;
+  }
+
   async list(workspaceId: string, db: Tx | PrismaService = this.prisma): Promise<WorkspaceModuleDto[]> {
     const enabled = await this.enabledSet(db, workspaceId);
     return [...MODULE_REGISTRY]

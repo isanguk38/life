@@ -62,23 +62,43 @@ workspaces 1──* audit_logs *──0..1 users   (actor)
 - 위젯의 `layouts` JSON: `{ "lg": {x,y,w,h}, "sm": {x,y,w,h} }` — Zod로 검증 후 저장.
 - 레이아웃 저장은 `version` 기반 낙관적 잠금. 충돌 시 409 `DASHBOARD_VERSION_CONFLICT`.
 
-## 4. 이후 Phase 테이블 (예정)
+## 4. Phase 2 테이블 (구현됨)
+
+| 테이블 | 소유 모듈 | 요점 |
+| --- | --- | --- |
+| financial_accounts | finance | (workspace, name) unique, `opening_balance` BigInt, 보관(`archived_at`) |
+| transaction_categories | finance | (workspace, kind, name) unique. 기본 카테고리는 첫 조회 시 `createMany skipDuplicates`로 생성 |
+| transactions | finance | `amount` BigInt > 0 + `currency`, `occurred_on` DATE, `source_type/source_id`(장보기 등 출처), `voided_at`(출처 취소 시 무효 표시, 삭제하지 않음) |
+| budgets | finance | 카테고리당 하나 (`category_id` unique), 월 예산 |
+| spaces | space | 자기 참조 트리(`parent_id`, onDelete Restrict), 최대 깊이 6, 자기 자신 부모 금지 CHECK |
+| items | inventory | 종류 ASSET/CONSUMABLE/FOOD, `quantity` ≥ 0 CHECK, `min_quantity`, `purchase_price` BigInt, `image_file_id`, `version`(낙관적 잠금) |
+| inventory_movements | inventory | `delta` ≠ 0 CHECK, 사유(STOCK_IN/CONSUME/DISCARD/ADJUST/PURCHASE/PURCHASE_REVERT), 출처 |
+| food_batches | food | 구매 단위 배치: `initial_quantity`, `quantity` ≤ initial CHECK, `discarded_quantity`, 보관, 소비기한, 개봉일, 상태 |
+| shopping_items | shopping | OPEN/PURCHASED, 구매 시 `purchase_amount`·`transaction_id`·`food_batch_id`·`stocked_quantity` 기록(취소 보정용) |
+| files | files | `storage_key` unique (`workspaces/{ws}/{id}`), MIME·크기·용도 |
+
+계획 대비 변경: `item_categories` → items.category 텍스트, `inventories`/`inventory_batches` → items.quantity + food_batches,
+`shopping_lists`+`shopping_list_items` → shopping_items 단일 목록, `item_histories` → inventory_movements + audit_logs.
+
+### 4.1 Phase 2 정합성 규칙
+
+- **재고**: `items.quantity` = Σ `inventory_movements.delta`. 수량 변경은 `InventoryService.applyMovement` 하나뿐이며,
+  감소는 `UPDATE ... WHERE quantity >= n` 조건부 갱신(0행 → 409 `INVENTORY_INSUFFICIENT`) + movement 삽입을 한 트랜잭션에서 한다.
+- **식재료**: FOOD 물건의 수량 = ACTIVE 배치 수량 합계. FOOD 물건은 수동 입출고를 막는다(409 `ITEM_MANAGED_BY_FOOD`).
+- **장소 트리**: 변경 시 `pg_advisory_xact_lock(hashtext('spaces:'+workspace))`로 Workspace 단위 직렬화 후 순환·깊이 검사.
+- **장보기 구매/취소**: `OPEN→PURCHASED` 조건부 갱신(0행 → `alreadyProcessed`), 취소는 `purchased_at` 일치 조건으로 한 번만.
+- 동시성 테스트: `apps/api/test/life-concurrency.e2e-spec.ts`.
+
+## 5. 이후 Phase 테이블 (예정)
 
 | Phase | 테이블 |
 | --- | --- |
-| 2 | spaces, items, item_histories, item_categories, inventories, inventory_batches, inventory_movements, transactions, budgets, financial_accounts, transaction_categories, shopping_lists, shopping_list_items, files |
 | 3 | entity_links, outbox_events, processed_events, calendar_events, recurrence_rules, tasks, task_histories, maintenance_rules, maintenance_histories, subscriptions, subscription_payments, idempotency_keys |
 | 4 | automation_rules, automation_runs, automation_run_steps, notifications, notification_preferences |
 | 5 | qr_codes, qr_access_logs, push_subscriptions |
 | 6 | health_records, workout_records, vehicles, vehicle_maintenances, documents, document_versions, space_layouts, custom_module_definitions |
 
-### 4.1 Phase 2 재고 정합성 설계 (선행 결정)
-
-- `inventories.quantity`는 `inventory_movements` 합계와 같아야 한다. 수량 변경은 반드시 movement 삽입과 같은 트랜잭션에서
-  `UPDATE inventories SET quantity = quantity - $n WHERE id = $id AND quantity >= $n` 원자적 갱신으로 수행한다 (음수 재고 방지).
-- 공간 순환 참조 방지: 부모 변경 시 재귀 CTE로 조상 경로에 자신이 없는지 확인 (같은 트랜잭션, `SERIALIZABLE` 또는 행 잠금).
-
-### 4.2 Phase 3 Life Graph
+### 5.1 Phase 3 Life Graph
 
 - `entity_links(workspace_id, source_type, source_id, target_type, target_id, relation, created_by, created_at)`,
   `(workspace_id, source_type, source_id, relation, target_type, target_id)` unique.

@@ -11,6 +11,7 @@
     "test:e2e": "pnpm --filter @life-os/database migrate:test && dotenv -e ../../.env -- jest --config test/jest-e2e.config.js --runInBand"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
     "@life-os/contracts": "workspace:*",
     "@life-os/database": "workspace:*",
     "@nestjs/common": "^11.2.12",
@@ -36,6 +37,7 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/jest": "^29.5.14",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.20.7",
     "@types/supertest": "^6.0.3",
     "dotenv-cli": "^8.0.0",
