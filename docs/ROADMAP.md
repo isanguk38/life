@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | 1 Platform Foundation | 모노레포, Docker 구성, DB, 가입/로그인/세션, Workspace·초대·RBAC, Module Registry, 디자인 시스템, PC·모바일 레이아웃, 위젯 대시보드, 감사 로그 | **완료 (2026-12-10)** |
 | 2 Core Life Modules | Finance, Home Space, Inventory, Food, Shopping, 파일 업로드(S3) | **완료 (2026-12-10)** |
+| 2.5 결제 알림 자동 등록 | 안드로이드 수집기(NotificationListenerService) → 재정 거래 자동 등록(미분류·확인 전), 중복 의심 표시, 가맹점별 카테고리 제안. 설계: [PAYMENT_NOTIFICATION.md](PAYMENT_NOTIFICATION.md) | 예정 |
 | 3 Connected Life | Life Graph, Outbox/Domain Events, Worker, Calendar, Tasks, Maintenance, Subscription, 통합 검색 v1 | 예정 |
 | 4 Automation | Rule Engine, Scheduler, Action Engine, Notification(Web Push), React Flow 편집기, 실행 이력 | 예정 |
 | 5 Shared Life | 가족 기능 고도화, 소유권 이전, WebSocket 실시간 동기화, Life QR, PWA 설치·카메라 스캔 | 예정 |
