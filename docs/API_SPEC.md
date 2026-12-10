@@ -91,9 +91,10 @@
 
 | Method | Path | 설명 |
 | --- | --- | --- |
-| GET | `/finance/summary?month=YYYY-MM` | 수입·지출·남은 돈, 지난달 지출, 카테고리별 지출·예산 |
-| GET/POST | `/finance/accounts` | 계정 목록(잔액 포함) / 생성 |
+| GET | `/finance/summary?month=YYYY-MM` | 수입·지출·남은 돈, 지난달 지출, 카테고리별 지출·예산, 계정(카드·통장)별 수입·지출(`byAccount`) |
+| GET/POST | `/finance/accounts` | 카드·통장 목록 / 생성 (`name`, `type`). 잔액은 관리하지 않는다 |
 | PATCH | `/finance/accounts/:id` | 이름·종류·보관 |
+| DELETE | `/finance/accounts/:id` | 삭제. 기록된 거래는 남고 계정 연결만 해제 |
 | GET/POST | `/finance/categories` | 카테고리 (첫 조회 시 기본 카테고리 생성) |
 | PATCH/DELETE | `/finance/categories/:id` | 이름 변경 / 삭제 (거래는 미분류로) |
 | PUT/DELETE | `/finance/budgets/:categoryId` | 월 예산 설정 / 해제 |

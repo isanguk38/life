@@ -241,7 +241,7 @@ function PurchaseDialog({ item, onClose }: { item: ShoppingItemDto; onClose: () 
                       </Select>
                     )}
                   </Field>
-                  <Field label="계정">
+                  <Field label="카드·통장">
                     {(p) => (
                       <Select {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                         <option value="">선택 안 함</option>

@@ -63,23 +63,35 @@ describe('Phase 2 life modules (e2e, real DB)', () => {
     });
 
     it('계정을 만들고 같은 이름은 409', async () => {
-      const res = await member.post(p('/finance/accounts'), { name: '생활비 통장', type: 'BANK', openingBalance: 100000 }).expect(201);
+      const res = await member.post(p('/finance/accounts'), { name: '생활비 통장', type: 'BANK' }).expect(201);
       account = res.body[0].id;
-      expect(res.body[0]).toMatchObject({ currency: 'KRW', balance: 100000 });
+      expect(res.body[0]).toMatchObject({ currency: 'KRW', type: 'BANK', archived: false });
+      expect(res.body[0]).not.toHaveProperty('balance');
       const dup = await member.post(p('/finance/accounts'), { name: '생활비 통장', type: 'CASH' }).expect(409);
       expect(dup.body.error.code).toBe('DUPLICATE_NAME');
     });
 
-    it('거래를 기록하면 잔액·요약에 반영된다', async () => {
+    it('거래를 기록하면 요약과 계정별 수입·지출에 반영된다', async () => {
       const today = new Date().toISOString().slice(0, 10);
       await member.post(p('/finance/transactions'), { kind: 'EXPENSE', amount: 12000, occurredOn: today, accountId: account, categoryId: expenseCat }).expect(201);
       await member.post(p('/finance/transactions'), { kind: 'INCOME', amount: 50000, occurredOn: today, accountId: account, categoryId: incomeCat }).expect(201);
-      const accounts = await viewer.get(p('/finance/accounts')).expect(200);
-      expect(accounts.body[0].balance).toBe(100000 - 12000 + 50000);
       const month = today.slice(0, 7);
       const summary = await viewer.get(p(`/finance/summary?month=${month}`)).expect(200);
       expect(summary.body).toMatchObject({ income: 50000, expense: 12000, net: 38000 });
       expect(summary.body.byCategory[0]).toMatchObject({ name: '식비', expense: 12000 });
+      expect(summary.body.byAccount).toEqual([{ accountId: account, income: 50000, expense: 12000 }]);
+    });
+
+    it('계정을 삭제해도 거래는 남고 계정 연결만 끊긴다', async () => {
+      const temp = (await member.post(p('/finance/accounts'), { name: '삭제할 카드', type: 'CARD' }).expect(201)).body.find((a: { name: string }) => a.name === '삭제할 카드').id;
+      const today = new Date().toISOString().slice(0, 10);
+      const tx = (await member.post(p('/finance/transactions'), { kind: 'EXPENSE', amount: 3000, occurredOn: today, accountId: temp }).expect(201)).body;
+      await viewer.delete(p(`/finance/accounts/${temp}`)).expect(403);
+      const left = await member.delete(p(`/finance/accounts/${temp}`)).expect(200);
+      expect(left.body.some((a: { id: string }) => a.id === temp)).toBe(false);
+      const kept = await prisma.transaction.findUniqueOrThrow({ where: { id: tx.id } });
+      expect(kept.accountId).toBeNull();
+      await member.delete(p(`/finance/transactions/${tx.id}`)).expect(204);
     });
 
     it('금액은 양의 정수만 받는다 (소수·0·음수 거부)', async () => {

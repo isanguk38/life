@@ -20,6 +20,7 @@ export const AuditActions = {
   // Phase 2
   FINANCE_ACCOUNT_CREATED: 'finance.account_created',
   FINANCE_ACCOUNT_UPDATED: 'finance.account_updated',
+  FINANCE_ACCOUNT_DELETED: 'finance.account_deleted',
   TRANSACTION_CREATED: 'finance.transaction_created',
   TRANSACTION_UPDATED: 'finance.transaction_updated',
   TRANSACTION_DELETED: 'finance.transaction_deleted',
@@ -54,6 +55,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'module.disabled': '모듈을 껐습니다',
   'finance.account_created': '금융 계정을 추가했습니다',
   'finance.account_updated': '금융 계정을 수정했습니다',
+  'finance.account_deleted': '금융 계정을 삭제했습니다',
   'finance.transaction_created': '거래를 기록했습니다',
   'finance.transaction_updated': '거래를 수정했습니다',
   'finance.transaction_deleted': '거래를 삭제했습니다',

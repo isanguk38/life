@@ -278,7 +278,7 @@ enum TransactionKind {
   EXPENSE
 }
 
-/// 금융 계정 (수동 관리). 잔액은 opening_balance + 거래 합계로 계산하며 저장하지 않는다.
+/// 금융 계정 (카드·통장 등 결제 수단 구분용). 잔액은 관리하지 않는다 — 월별 계정 수입·지출 합계만 거래에서 계산.
 model FinanceAccount {
   id             String             @id @default(uuid()) @db.Uuid
   workspaceId    String             @map("workspace_id") @db.Uuid
@@ -286,7 +286,7 @@ model FinanceAccount {
   type           FinanceAccountType
   /// ISO 4217. Phase 2는 Workspace 기본 통화만 사용한다
   currency       String             @db.Char(3)
-  /// 시작 잔액 (최소 화폐 단위 정수)
+  /// 시작 잔액 (최소 화폐 단위 정수). 잔액 기능 제거로 현재 사용하지 않음 (항상 0, 추후 필요 시 재사용)
   openingBalance BigInt             @default(0) @map("opening_balance")
   /// 보관 처리 시각. 보관된 계정은 새 거래에 선택할 수 없다 (기존 거래 보존)
   archivedAt     DateTime?          @map("archived_at") @db.Timestamptz(3)

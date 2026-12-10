@@ -3,7 +3,7 @@ import { PASSWORD, signup, workspaceBase } from './helpers';
 
 test('signup lands on a dashboard built from real data', async ({ page }) => {
   await signup(page, '플레이');
-  await expect(page.getByText('플레이님')).toBeVisible();
+  await expect(page.locator('[data-widget="core.welcome"]').getByText(/플레이님/)).toBeVisible();
   const summary = page.locator('[data-widget="core.workspace-summary"]');
   await expect(summary.getByText('1명')).toBeVisible();
   await expect(summary.getByText('소유자')).toBeVisible();

@@ -80,31 +80,9 @@ export class FinanceService {
   /* ───────── 계정 ───────── */
 
   async listAccounts(workspaceId: string): Promise<FinanceAccountDto[]> {
-    const [accounts, sums] = await Promise.all([
-      this.prisma.financeAccount.findMany({ where: { workspaceId }, orderBy: [{ archivedAt: 'asc' }, { createdAt: 'asc' }] }),
-      this.prisma.transaction.groupBy({
-        by: ['accountId', 'kind'],
-        where: { workspaceId, voidedAt: null, accountId: { not: null } },
-        _sum: { amount: true },
-      }),
-    ]);
-    return accounts.map((a) => {
-      let balance = a.openingBalance;
-      for (const s of sums) {
-        if (s.accountId !== a.id) continue;
-        const v = s._sum.amount ?? 0n;
-        balance += s.kind === 'INCOME' ? v : -v;
-      }
-      return {
-        id: a.id,
-        name: a.name,
-        type: a.type,
-        currency: a.currency,
-        openingBalance: money(a.openingBalance),
-        balance: money(balance),
-        archived: a.archivedAt !== null,
-      };
-    });
+    // 잔액은 관리하지 않는다. 계정은 "어느 카드·통장으로 결제했는지" 구분용 (월별 합계는 summary.byAccount)
+    const accounts = await this.prisma.financeAccount.findMany({ where: { workspaceId }, orderBy: [{ archivedAt: 'asc' }, { createdAt: 'asc' }] });
+    return accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, currency: a.currency, archived: a.archivedAt !== null }));
   }
 
   async createAccount(member: WorkspaceMemberContext, input: z.output<typeof createFinanceAccountSchema>): Promise<FinanceAccountDto[]> {
@@ -117,7 +95,6 @@ export class FinanceService {
             name: input.name,
             type: input.type,
             currency,
-            openingBalance: BigInt(input.openingBalance),
           },
         });
         await this.audit.record(tx, {
@@ -146,7 +123,6 @@ export class FinanceService {
           data: {
             name: input.name,
             type: input.type,
-            openingBalance: input.openingBalance === undefined ? undefined : BigInt(input.openingBalance),
             archivedAt: input.archived === undefined ? undefined : input.archived ? (existing.archivedAt ?? new Date()) : null,
           },
         });
@@ -163,6 +139,25 @@ export class FinanceService {
       if (isUniqueViolation(error)) throw new AppError('DUPLICATE_NAME', 409, '같은 이름의 계정이 있습니다');
       throw error;
     }
+    return this.listAccounts(member.workspaceId);
+  }
+
+  /** 계정 삭제. 기록된 거래는 남기고 계정 연결만 끊는다 (FK onDelete SetNull) */
+  async deleteAccount(member: WorkspaceMemberContext, id: string): Promise<FinanceAccountDto[]> {
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.financeAccount.findFirst({ where: { id, workspaceId: member.workspaceId } });
+      if (!existing) throw Errors.notFound('계정');
+      const detached = await tx.transaction.count({ where: { workspaceId: member.workspaceId, accountId: id } });
+      await tx.financeAccount.delete({ where: { id } });
+      await this.audit.record(tx, {
+        action: AuditActions.FINANCE_ACCOUNT_DELETED,
+        workspaceId: member.workspaceId,
+        actorId: member.userId,
+        entityType: 'financial_account',
+        entityId: id,
+        metadata: { name: existing.name, detachedTransactions: detached },
+      });
+    });
     return this.listAccounts(member.workspaceId);
   }
 
@@ -438,7 +433,7 @@ export class FinanceService {
     const prev = monthRange(previousMonth(month));
     const inMonth = { workspaceId, voidedAt: null, occurredOn: { gte: toDbDate(range.start), lt: toDbDate(range.endExclusive) } };
 
-    const [byKind, byCategory, prevExpense, categories] = await Promise.all([
+    const [byKind, byCategory, prevExpense, categories, byAccount] = await Promise.all([
       this.prisma.transaction.groupBy({ by: ['kind'], where: inMonth, _sum: { amount: true } }),
       this.prisma.transaction.groupBy({ by: ['categoryId'], where: { ...inMonth, kind: 'EXPENSE' }, _sum: { amount: true } }),
       this.prisma.transaction.aggregate({
@@ -450,6 +445,7 @@ export class FinanceService {
         orderBy: { sortOrder: 'asc' },
         include: { budget: { select: { amount: true } } },
       }),
+      this.prisma.transaction.groupBy({ by: ['accountId', 'kind'], where: { ...inMonth, accountId: { not: null } }, _sum: { amount: true } }),
     ]);
 
     const income = byKind.find((r) => r.kind === 'INCOME')?._sum.amount ?? 0n;
@@ -468,6 +464,15 @@ export class FinanceService {
     if (uncategorized) rows.push({ categoryId: null, name: '미분류', expense: money(uncategorized), budget: null });
     rows.sort((a, b) => b.expense - a.expense);
 
+    const accountRows = new Map<string, { accountId: string; income: bigint; expense: bigint }>();
+    for (const r of byAccount) {
+      if (!r.accountId) continue;
+      const row = accountRows.get(r.accountId) ?? { accountId: r.accountId, income: 0n, expense: 0n };
+      if (r.kind === 'INCOME') row.income += r._sum.amount ?? 0n;
+      else row.expense += r._sum.amount ?? 0n;
+      accountRows.set(r.accountId, row);
+    }
+
     return {
       month,
       currency,
@@ -476,6 +481,7 @@ export class FinanceService {
       net: money(income - expense),
       previousMonthExpense: money(prevExpense._sum.amount ?? 0n),
       byCategory: rows,
+      byAccount: [...accountRows.values()].map((r) => ({ accountId: r.accountId, income: money(r.income), expense: money(r.expense) })),
       totalBudget: money(categories.reduce((sum, c) => sum + (c.budget?.amount ?? 0n), 0n)),
     };
   }

@@ -17,6 +17,7 @@ import {
   errMsg,
   ListBox,
   ModuleHeader,
+  monthLabel,
   Money,
   MoneyInput,
   moneyToInput,
@@ -31,7 +32,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Badge } from '@/components/ui/misc';
 import { EmptyState, ErrorState } from '@/components/ui/states';
-import { useAccounts, useCategories, useCategoryMutations, useDeleteTransaction, useFinanceSummary, useSaveAccount, useSaveTransaction, useTransactions } from '@/lib/life-queries';
+import { useAccounts, useCategories, useCategoryMutations, useDeleteAccount, useDeleteTransaction, useFinanceSummary, useSaveAccount, useSaveTransaction, useTransactions } from '@/lib/life-queries';
 import { cn } from '@/lib/utils';
 
 export function FinancePage() {
@@ -46,7 +47,7 @@ export function FinancePage() {
     <div className="flex flex-col gap-6">
       <ModuleHeader
         title="재정"
-        description="수입·지출과 예산, 계정 잔액"
+        description="수입·지출과 카테고리별 예산, 카드·통장별 사용 내역"
         actions={
           <>
             <MonthSwitcher month={month} onChange={setMonth} max={current} />
@@ -63,7 +64,7 @@ export function FinancePage() {
         <TransactionList month={month} onEdit={writable ? setEditing : undefined} />
         <div className="flex flex-col gap-6">
           <CategoryBreakdown month={month} onManage={writable ? () => setBudgetOpen(true) : undefined} />
-          <Accounts writable={writable} />
+          <Accounts month={month} writable={writable} />
         </div>
       </div>
       {editing && <TransactionDialog transaction={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
@@ -225,10 +226,13 @@ function CategoryBreakdown({ month, onManage }: { month: string; onManage?: () =
   );
 }
 
-function Accounts({ writable }: { writable: boolean }) {
+function Accounts({ month, writable }: { month: string; writable: boolean }) {
   const { workspace } = useWorkspaceContext();
   const { data, isLoading, error } = useAccounts(workspace.id);
+  const summary = useFinanceSummary(workspace.id, month);
+  const flow = new Map((summary.data?.byAccount ?? []).map((r) => [r.accountId, r]));
   const save = useSaveAccount(workspace.id);
+  const remove = useDeleteAccount(workspace.id);
   const [adding, setAdding] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const visible = (data ?? []).filter((a) => showArchived || !a.archived);
@@ -238,11 +242,11 @@ function Accounts({ writable }: { writable: boolean }) {
     <section aria-labelledby="acc-title">
       <div className="mb-3 flex items-center justify-between">
         <h2 id="acc-title" className="text-heading">
-          계정
+          카드·통장 <span className="text-[12px] font-normal text-fg-subtle">{monthLabel(month)}</span>
         </h2>
         {writable && (
           <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
-            <Plus /> 계정 추가
+            <Plus /> 추가
           </Button>
         )}
       </div>
@@ -251,7 +255,7 @@ function Accounts({ writable }: { writable: boolean }) {
       ) : error ? (
         <p className="text-[13px] text-danger">{error.message}</p>
       ) : !visible.length ? (
-        <EmptyState icon={Wallet} title="등록된 계정이 없습니다" description="통장·카드·현금을 추가하면 거래별 잔액을 계산합니다." className="py-6" />
+        <EmptyState icon={Wallet} title="등록된 카드·통장이 없습니다" description="쓰는 카드와 통장을 추가하면 거래를 기록할 때 골라서 어디서 쓴 돈인지 구분할 수 있습니다." className="py-6" />
       ) : (
         <ListBox>
           {visible.map((a) => (
@@ -260,7 +264,7 @@ function Accounts({ writable }: { writable: boolean }) {
                 <span className={cn('block truncate text-sm font-medium', a.archived && 'text-fg-subtle')}>{a.name}</span>
                 <span className="text-[12px] text-fg-muted">{FINANCE_ACCOUNT_TYPE_LABEL[a.type]}{a.archived ? ' · 보관됨' : ''}</span>
               </span>
-              <Money value={a.balance} className={cn('text-sm font-semibold', a.balance < 0 && 'text-danger')} />
+              <AccountFlow type={a.type} income={flow.get(a.id)?.income ?? 0} expense={flow.get(a.id)?.expense ?? 0} />
               {writable && (
                 <Button
                   variant="ghost"
@@ -277,6 +281,24 @@ function Accounts({ writable }: { writable: boolean }) {
                   {a.archived ? <ArchiveRestore /> : <Archive />}
                 </Button>
               )}
+              {writable && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`${a.name} 삭제`}
+                  title="삭제 (기록한 거래는 남습니다)"
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    if (!confirm(`'${a.name}'을(를) 삭제할까요? 이 카드·통장으로 기록한 거래는 그대로 남고 연결만 해제됩니다.`)) return;
+                    remove.mutate(a.id, {
+                      onSuccess: () => toast.success('삭제했습니다'),
+                      onError: (e) => toast.error(errMsg(e, '삭제하지 못했습니다')),
+                    });
+                  }}
+                >
+                  <Trash2 />
+                </Button>
+              )}
             </li>
           ))}
         </ListBox>
@@ -291,36 +313,52 @@ function Accounts({ writable }: { writable: boolean }) {
   );
 }
 
+/** 계정별 이번 달 흐름: 수입은 +, 지출은 −. 카드는 지출만 */
+function AccountFlow({ type, income, expense }: { type: string; income: number; expense: number }) {
+  const showIncome = type !== 'CARD' && income > 0;
+  if (!showIncome && expense === 0) return <span className="text-[13px] text-fg-subtle">이번 달 기록 없음</span>;
+  return (
+    <span className="flex flex-col items-end text-[13px] font-medium tabular">
+      {showIncome && (
+        <span className="text-accent">
+          +<Money value={income} />
+        </span>
+      )}
+      {expense > 0 && (
+        <span>
+          −<Money value={expense} />
+        </span>
+      )}
+    </span>
+  );
+}
+
 function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { workspace } = useWorkspaceContext();
   const save = useSaveAccount(workspace.id);
   const [name, setName] = useState('');
   const [type, setType] = useState<FinanceAccountType>('BANK');
-  const [opening, setOpening] = useState('');
   const [error, setError] = useState<string>();
 
   useEffect(() => {
     if (open) {
       setName('');
       setType('BANK');
-      setOpening('');
       setError(undefined);
     }
   }, [open]);
 
   const submit = () => {
-    const openingBalance = opening ? parseMoneyInput(opening, workspace.currency) : 0;
-    if (openingBalance === null) return setError('금액을 숫자로 입력하세요');
     save.mutate(
-      { name: name.trim(), type, openingBalance },
-      { onSuccess: () => (toast.success('계정을 추가했습니다'), onOpenChange(false)), onError: (e) => setError(errMsg(e, '추가하지 못했습니다')) },
+      { name: name.trim(), type },
+      { onSuccess: () => (toast.success('추가했습니다'), onOpenChange(false)), onError: (e) => setError(errMsg(e, '추가하지 못했습니다')) },
     );
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="계정 추가"
+        title="카드·통장 추가"
         footer={
           <>
             <Button variant="secondary" onClick={() => onOpenChange(false)}>
@@ -333,7 +371,7 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
         }
       >
         <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), submit())}>
-          <Field label="이름">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="예: 생활비 통장" autoFocus />}</Field>
+          <Field label="이름" error={error}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="예: 신한카드, 국민 생활비 통장" autoFocus />}</Field>
           <Field label="종류">
             {(p) => (
               <Select {...p} value={type} onChange={(e) => setType(e.target.value as FinanceAccountType)}>
@@ -344,9 +382,6 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
                 ))}
               </Select>
             )}
-          </Field>
-          <Field label="시작 잔액" hint="지금 계정에 있는 금액. 비워 두면 0원" error={error}>
-            {(p) => <MoneyInput {...p} value={opening} onValueChange={setOpening} />}
           </Field>
         </form>
       </DialogContent>
@@ -464,7 +499,7 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
               )}
             </Field>
           </div>
-          <Field label="계정" hint={usableAccounts.length ? undefined : '계정을 추가하면 잔액을 함께 관리할 수 있습니다'}>
+          <Field label="카드·통장" hint={usableAccounts.length ? undefined : '재정 화면에서 쓰는 카드·통장을 추가하면 골라서 기록할 수 있습니다'}>
             {(p) => (
               <Select {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 <option value="">선택 안 함</option>

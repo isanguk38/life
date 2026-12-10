@@ -113,6 +113,18 @@ export function useDeleteTransaction(ws: string) {
   });
 }
 
+export function useDeleteAccount(ws: string) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidate(ws);
+  return useMutation({
+    mutationFn: (id: string) => api<FinanceAccountDto[]>(`/workspaces/${ws}/finance/accounts/${id}`, { method: 'DELETE' }),
+    onSuccess: (accounts) => {
+      qc.setQueryData(lk.accounts(ws), accounts);
+      invalidate(lk.finance(ws));
+    },
+  });
+}
+
 export function useSaveAccount(ws: string) {
   const qc = useQueryClient();
   const invalidate = useInvalidate(ws);

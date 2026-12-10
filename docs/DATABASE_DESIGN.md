@@ -66,7 +66,7 @@ workspaces 1──* audit_logs *──0..1 users   (actor)
 
 | 테이블 | 소유 모듈 | 요점 |
 | --- | --- | --- |
-| financial_accounts | finance | (workspace, name) unique, `opening_balance` BigInt, 보관(`archived_at`) |
+| financial_accounts | finance | 카드·통장 구분용. (workspace, name) unique, 보관(`archived_at`). 잔액은 관리하지 않음 (`opening_balance`는 미사용 0). 삭제 시 거래의 `account_id`는 NULL |
 | transaction_categories | finance | (workspace, kind, name) unique. 기본 카테고리는 첫 조회 시 `createMany skipDuplicates`로 생성 |
 | transactions | finance | `amount` BigInt > 0 + `currency`, `occurred_on` DATE, `source_type/source_id`(장보기 등 출처), `voided_at`(출처 취소 시 무효 표시, 삭제하지 않음) |
 | budgets | finance | 카테고리당 하나 (`category_id` unique), 월 예산 |

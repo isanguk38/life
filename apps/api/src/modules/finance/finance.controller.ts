@@ -65,6 +65,12 @@ export class FinanceController {
     return this.finance.updateAccount(m, id, body);
   }
 
+  @Delete('accounts/:id')
+  @RequireRole('MEMBER')
+  deleteAccount(@CurrentMember() m: WorkspaceMemberContext, @Param('id', ParseUUIDPipe) id: string): Promise<FinanceAccountDto[]> {
+    return this.finance.deleteAccount(m, id);
+  }
+
   @Get('categories')
   categories(@CurrentMember() m: WorkspaceMemberContext): Promise<TransactionCategoryDto[]> {
     return this.finance.listCategories(m.workspaceId);

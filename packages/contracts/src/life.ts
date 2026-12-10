@@ -59,14 +59,12 @@ export const DEFAULT_TRANSACTION_CATEGORIES: Record<TransactionKind, string[]> =
 export const createFinanceAccountSchema = z.object({
   name: z.string().trim().min(1, '이름을 입력하세요').max(40),
   type: financeAccountTypeSchema,
-  openingBalance: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT).default(0),
 });
 export type CreateFinanceAccountInput = z.input<typeof createFinanceAccountSchema>;
 
 export const updateFinanceAccountSchema = z.object({
   name: z.string().trim().min(1).max(40).optional(),
   type: financeAccountTypeSchema.optional(),
-  openingBalance: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT).optional(),
   archived: z.boolean().optional(),
 });
 export type UpdateFinanceAccountInput = z.infer<typeof updateFinanceAccountSchema>;
@@ -76,9 +74,6 @@ export interface FinanceAccountDto {
   name: string;
   type: FinanceAccountType;
   currency: string;
-  openingBalance: number;
-  /** opening + 수입 − 지출 (취소된 거래 제외) */
-  balance: number;
   archived: boolean;
 }
 
@@ -159,6 +154,8 @@ export interface FinanceSummaryDto {
   previousMonthExpense: number;
   /** 지출 카테고리별 합계와 예산 (지출이나 예산이 있는 카테고리만) */
   byCategory: { categoryId: string | null; name: string; expense: number; budget: number | null }[];
+  /** 이번 달 계정(카드·통장)별 수입·지출 합계. 잔액은 관리하지 않는다 (거래가 있는 계정만) */
+  byAccount: { accountId: string; income: number; expense: number }[];
   totalBudget: number;
 }
 
