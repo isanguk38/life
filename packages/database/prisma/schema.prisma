@@ -1,0 +1,249 @@
+// Life OS — Phase 1 schema
+// 설계 의도: docs/DATABASE_DESIGN.md
+// 규칙: 모델 PascalCase, 테이블/컬럼 snake_case, 모든 모델·주요 컬럼에 /// 주석
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceType {
+  PERSONAL
+  FAMILY
+  HOUSEMATE
+  CUSTOM
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum ThemePreference {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+enum ModuleCatalogStatus {
+  available
+  planned
+  removed
+}
+
+/// 사용자 계정. 이메일은 소문자로 정규화해 저장한다.
+model User {
+  id              String          @id @default(uuid()) @db.Uuid
+  /// 로그인 이메일 (소문자 정규화, 전역 유일)
+  email           String          @unique @db.VarChar(254)
+  /// Argon2id 해시 (평문 저장 금지)
+  passwordHash    String          @map("password_hash")
+  /// 화면 표시 이름
+  displayName     String          @map("display_name") @db.VarChar(50)
+  /// IANA 시간대. 날짜 표시·일정 계산 기준
+  timezone        String          @default("Asia/Seoul") @db.VarChar(64)
+  /// 테마 선호 (시스템/라이트/다크)
+  themePreference ThemePreference @default(SYSTEM) @map("theme_preference")
+  /// 마지막으로 사용한 Workspace (로그인 후 이동 위치). 멤버가 아니면 무시된다.
+  lastWorkspaceId String?         @map("last_workspace_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions           Session[]
+  memberships        WorkspaceMember[]
+  dashboards         Dashboard[]
+  auditLogs          AuditLog[]
+  createdInvitations WorkspaceInvitation[]
+  createdWorkspaces  Workspace[]           @relation("WorkspaceCreator")
+
+  @@map("users")
+}
+
+/// 로그인 세션 = refresh token 1개의 수명. 회전 시 새 행이 생기고 같은 family_id를 공유한다.
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  /// 최초 로그인에서 이어진 회전 체인 식별자. 재사용 탐지 시 family 전체를 폐기한다.
+  familyId         String    @map("family_id") @db.Uuid
+  /// refresh token의 SHA-256 해시 (원문 저장 금지)
+  refreshTokenHash String    @unique @map("refresh_token_hash") @db.VarChar(64)
+  /// 기기 식별용 User-Agent 요약 (최대 200자)
+  userAgent        String?   @map("user_agent") @db.VarChar(200)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt       DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  /// 폐기 시각. NULL이면 활성
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// 폐기 사유: ROTATED | LOGOUT | REVOKED_BY_USER | REUSE_DETECTED | PASSWORD_CHANGED
+  revokeReason     String?   @map("revoke_reason") @db.VarChar(32)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+/// 데이터 소유·공유의 단위 (개인/가족/동거인/사용자 정의 공간)
+model Workspace {
+  id          String        @id @default(uuid()) @db.Uuid
+  name        String        @db.VarChar(40)
+  type        WorkspaceType
+  /// 공간 기준 시간대 (공유 일정·스케줄러 기준)
+  timezone    String        @default("Asia/Seoul") @db.VarChar(64)
+  /// 기본 통화 (ISO 4217)
+  currency    String        @default("KRW") @db.Char(3)
+  /// 낙관적 잠금 버전
+  version     Int           @default(0)
+  createdById String?       @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy   User?                 @relation("WorkspaceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members     WorkspaceMember[]
+  invitations WorkspaceInvitation[]
+  modules     WorkspaceModule[]
+  dashboards  Dashboard[]
+  auditLogs   AuditLog[]
+
+  @@map("workspaces")
+}
+
+/// Workspace 멤버십과 역할. Workspace마다 OWNER는 정확히 1명 (애플리케이션 불변식)
+model WorkspaceMember {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole
+  joinedAt    DateTime      @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+/// 초대 링크. 토큰은 해시만 저장하며 used_count는 조건부 원자적 증가로 max_uses를 넘지 않는다.
+model WorkspaceInvitation {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  /// 초대 토큰의 SHA-256 해시
+  tokenHash   String        @unique @map("token_hash") @db.VarChar(64)
+  /// 수락 시 부여할 역할 (OWNER 불가)
+  role        WorkspaceRole
+  maxUses     Int           @default(1) @map("max_uses")
+  usedCount   Int           @default(0) @map("used_count")
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime?     @map("revoked_at") @db.Timestamptz(3)
+  createdById String?       @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@map("workspace_invitations")
+}
+
+/// 모듈 카탈로그. 코드 레지스트리(packages/contracts/src/modules.ts)에서 서버 시작 시 동기화된다.
+model Module {
+  /// 모듈 key (예: finance)
+  key          String              @id @db.VarChar(40)
+  name         String              @db.VarChar(40)
+  status       ModuleCatalogStatus
+  /// 구현(예정) Phase
+  phase        Int
+  isCore       Boolean             @map("is_core")
+  /// 의존 모듈 key 목록
+  dependencies String[]
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspaces WorkspaceModule[]
+
+  @@map("modules")
+}
+
+/// Workspace별 모듈 활성화 상태. 비활성화는 데이터 삭제가 아니다.
+model WorkspaceModule {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  moduleKey   String    @map("module_key") @db.VarChar(40)
+  enabled     Boolean
+  /// 마지막으로 상태를 바꾼 사용자
+  changedById String?   @map("changed_by_id") @db.Uuid
+  enabledAt   DateTime? @map("enabled_at") @db.Timestamptz(3)
+  disabledAt  DateTime? @map("disabled_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  module    Module    @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
+
+  @@id([workspaceId, moduleKey])
+  @@map("workspace_modules")
+}
+
+/// 사용자별 대시보드 (Workspace당 1개)
+model Dashboard {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  /// 낙관적 잠금 버전 (레이아웃 저장 시 증가)
+  version     Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  widgets   DashboardWidget[]
+
+  @@unique([workspaceId, userId])
+  @@map("dashboards")
+}
+
+/// 대시보드 위젯 인스턴스와 배치
+model DashboardWidget {
+  id          String   @id @default(uuid()) @db.Uuid
+  dashboardId String   @map("dashboard_id") @db.Uuid
+  /// 위젯 타입 (packages/contracts/src/widgets.ts)
+  type        String   @db.VarChar(60)
+  /// { lg: {x,y,w,h}, sm: {x,y,w,h} } — Zod 검증 후 저장
+  layouts     Json
+  /// 위젯별 사용자 설정
+  settings    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@index([dashboardId])
+  @@map("dashboard_widgets")
+}
+
+/// 감사 로그. 사람이 읽는 변경 이력이며 도메인 이벤트와는 별개다. 비밀번호·토큰 저장 금지.
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// 공간 범위 기록이면 Workspace, 계정 범위(로그인 등)면 NULL
+  workspaceId String?  @map("workspace_id") @db.Uuid
+  /// 행위자. 계정 삭제 시 NULL
+  actorId     String?  @map("actor_id") @db.Uuid
+  /// 예: module.enabled (packages/contracts/src/activity-labels.ts)
+  action      String   @db.VarChar(60)
+  entityType  String?  @map("entity_type") @db.VarChar(40)
+  entityId    String?  @map("entity_id") @db.VarChar(64)
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?      @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}

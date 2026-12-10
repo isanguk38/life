@@ -1,0 +1,24 @@
+{
+  "name": "life-os",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.30.2",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build:packages": "pnpm --filter @life-os/contracts build && pnpm --filter @life-os/database build",
+    "build": "pnpm build:packages && pnpm --filter @life-os/api build && pnpm --filter @life-os/web build",
+    "dev": "pnpm build:packages && pnpm --parallel --filter @life-os/api --filter @life-os/web dev",
+    "dev:api": "pnpm --filter @life-os/api dev",
+    "dev:web": "pnpm --filter @life-os/web dev",
+    "db:generate": "pnpm --filter @life-os/database generate",
+    "db:migrate": "pnpm --filter @life-os/database migrate:dev",
+    "db:deploy": "pnpm --filter @life-os/database migrate:deploy",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @life-os/contracts test && pnpm --filter @life-os/api test",
+    "test:e2e": "pnpm --filter @life-os/api test:e2e",
+    "test:browser": "pnpm --filter @life-os/web test:browser"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["prisma", "@prisma/client", "@prisma/engines", "esbuild", "@nestjs/core", "sharp", "unrs-resolver", "@swc/core"]
+  }
+}

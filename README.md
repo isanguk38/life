@@ -1,0 +1,45 @@
+# Life OS
+
+연결된 생활 운영체제. 현재 **Phase 1 (Platform Foundation)** 까지 구현되어 있다.
+설계 문서는 [`docs/`](docs/), 개발 규칙은 [`AGENTS.md`](AGENTS.md) 참조.
+
+## 요구 사항
+
+- Node.js 22+ / pnpm 10+
+- Docker Desktop (PostgreSQL 18, Redis 7 컨테이너)
+
+## 로컬 실행
+
+```powershell
+pnpm install
+copy .env.example .env   # 비밀값(POSTGRES_PASSWORD, JWT_ACCESS_SECRET)을 직접 채운다
+docker compose up -d postgres redis
+pnpm build:packages      # contracts, database(Prisma Client) 빌드
+pnpm db:deploy           # 개발 DB(lifeos)에 마이그레이션 적용 (스키마 변경 시 pnpm db:migrate)
+pnpm --filter @life-os/database migrate:test   # 테스트 DB(lifeos_test)에 마이그레이션 적용
+pnpm dev                 # web http://localhost:3000, API http://localhost:4000
+```
+
+- API 문서(Swagger): http://localhost:4000/api/docs (production 제외)
+- 웹은 `/api/*` 를 API로 프록시하므로 브라우저는 3000번만 사용한다.
+- PostgreSQL은 호스트 포트 **5433** (기존 로컬 Postgres와 충돌 방지), Redis는 6379.
+
+## 테스트
+
+```powershell
+pnpm typecheck
+pnpm test          # contracts + API 단위 테스트
+pnpm test:e2e      # API 통합 테스트 (실제 lifeos_test DB, 동시성·권한 포함)
+pnpm test:browser  # Playwright PC·모바일 (pnpm dev 실행 중이어야 함)
+```
+
+e2e 설정은 DB 이름에 `test`가 없으면 실행을 거부한다.
+`test:browser`는 개발 DB에 `@e2e.test` 계정을 생성한다.
+
+## Docker 전체 스택
+
+```powershell
+docker compose --profile app up -d --build   # http://localhost:8080 (Nginx → web/api)
+```
+
+Docker 스택은 Compose의 postgres(개발 DB)를 그대로 사용한다. `pnpm dev`와 동시에 띄울 필요는 없다.
