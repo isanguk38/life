@@ -259,9 +259,9 @@ function Accounts({ month, writable }: { month: string; writable: boolean }) {
       ) : (
         <ListBox>
           {visible.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 px-4 py-3">
+            <li key={a.id} className="flex items-center gap-2 px-4 py-3">
               <span className="min-w-0 flex-1">
-                <span className={cn('block truncate text-sm font-medium', a.archived && 'text-fg-subtle')}>{a.name}</span>
+                <span className={cn('block break-keep text-sm font-medium [overflow-wrap:anywhere]', a.archived && 'text-fg-subtle')}>{a.name}</span>
                 <span className="text-[12px] text-fg-muted">{FINANCE_ACCOUNT_TYPE_LABEL[a.type]}{a.archived ? ' · 보관됨' : ''}</span>
               </span>
               <AccountFlow type={a.type} income={flow.get(a.id)?.income ?? 0} expense={flow.get(a.id)?.expense ?? 0} />
@@ -316,9 +316,9 @@ function Accounts({ month, writable }: { month: string; writable: boolean }) {
 /** 계정별 이번 달 흐름: 수입은 +, 지출은 −. 카드는 지출만 */
 function AccountFlow({ type, income, expense }: { type: string; income: number; expense: number }) {
   const showIncome = type !== 'CARD' && income > 0;
-  if (!showIncome && expense === 0) return <span className="text-[13px] text-fg-subtle">이번 달 기록 없음</span>;
+  if (!showIncome && expense === 0) return <span className="shrink-0 text-[12px] text-fg-subtle">기록 없음</span>;
   return (
-    <span className="flex flex-col items-end text-[13px] font-medium tabular">
+    <span className="flex shrink-0 flex-col items-end text-[13px] font-medium tabular">
       {showIncome && (
         <span className="text-accent">
           +<Money value={income} />
