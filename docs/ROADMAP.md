@@ -10,7 +10,7 @@
 | 4.5 AI 자동 분류 | 결제 알림에서 결제한 곳 추출 + 카테고리 자동 분류(공간 기억 → 브랜드·업종 사전 → 로컬 분류 모델, 확신도 높을 때만 자동 확인), 직접 만든 학습·평가 데이터, 분류 결과를 자동화 조건으로 사용. 자동화 실행 자체에는 AI를 쓰지 않음. 문서: [AI_CATEGORIZATION.md](AI_CATEGORIZATION.md) | **완료 (2026-12-11)** |
 | 5 Shared Life | Web Push(push_subscriptions), 가족 기능 고도화, 소유권 이전, WebSocket 실시간 동기화, Life QR, PWA 설치·카메라 스캔 | 예정 |
 | 6 Advanced Modules | Health, Vehicle, Documents, 2D 공간 편집기(Konva), 커스텀 모듈, 템플릿 공유 | 예정 |
-| 7 Production Readiness | 보안 점검, k6 부하 테스트, 백업·복원·내보내기, 모니터링, CI/CD | 예정 |
+| 7 Production Readiness | 보안 점검, k6 부하 테스트, 백업·복원·내보내기, 모니터링, CI/CD, **서버 배포 구성 (어디에 띄울지 포함, 맨 마지막에 결정)** | 예정 |
 
 ## Phase 1 상세 계획
 

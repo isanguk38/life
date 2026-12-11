@@ -43,5 +43,3 @@ docker compose --profile app up -d --build   # http://localhost:8080 (Nginx → 
 ```
 
 Docker 스택은 Compose의 postgres(개발 DB)를 그대로 사용한다. `pnpm dev`와 동시에 띄울 필요는 없다.
-
-클라우드 배포(Render, `main` 푸시 시 자동 배포): [`render.yaml`](render.yaml), 절차는 [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md).

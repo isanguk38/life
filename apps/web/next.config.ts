@@ -1,10 +1,6 @@
 import type { NextConfig } from 'next';
 
-// API 주소: API_INTERNAL_URL(로컬·Compose) → API_INTERNAL_HOST(Render 사설망 호스트, 포트 4000) → 로컬 기본값.
-// rewrites는 빌드 시점에 정해지므로 Docker 빌드 인자로도 받는다 (infrastructure/docker/web.Dockerfile)
-const apiUrl =
-  process.env.API_INTERNAL_URL ||
-  (process.env.API_INTERNAL_HOST ? `http://${process.env.API_INTERNAL_HOST}:${process.env.API_INTERNAL_PORT || '4000'}` : 'http://localhost:4000');
+const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
