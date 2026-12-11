@@ -8,7 +8,7 @@
 | 3 Connected Life | Life Graph, Outbox/Domain Events, Worker, Calendar, Tasks, Maintenance, Subscription, 통합 검색 v1 | **완료 (2026-12-11)** |
 | 4 Automation | Rule Engine, Scheduler, Action Engine, 앱 안 알림, 단계형 규칙 편집기, 실행 이력. 문서: [AUTOMATION_ENGINE.md](AUTOMATION_ENGINE.md) | **완료 (2026-12-11)** |
 | 4.5 AI 자동 분류 | 결제 알림에서 결제한 곳 추출 + 카테고리 자동 분류(공간 기억 → 브랜드·업종 사전 → 로컬 분류 모델, 확신도 높을 때만 자동 확인), 직접 만든 학습·평가 데이터, 분류 결과를 자동화 조건으로 사용. 자동화 실행 자체에는 AI를 쓰지 않음. 문서: [AI_CATEGORIZATION.md](AI_CATEGORIZATION.md) | **완료 (2026-12-11)** |
-| 5 Shared Life | Web Push(push_subscriptions), 가족 기능 고도화, 소유권 이전, WebSocket 실시간 동기화, Life QR, PWA 설치·카메라 스캔 | 예정 |
+| 5 Shared Life | Web Push(push_subscriptions), 가족 현황, 소유권 이전, 모듈 공개 범위, 실시간 동기화(SSE), Life QR, PWA 설치·카메라 스캔. 문서: [SHARED_LIFE.md](SHARED_LIFE.md) | **완료 (2026-12-11)** |
 | 6 Advanced Modules | Health, Vehicle, Documents, 2D 공간 편집기(Konva), 커스텀 모듈, 템플릿 공유 | 예정 |
 | 7 Production Readiness | 보안 점검, k6 부하 테스트, 백업·복원·내보내기, 모니터링, CI/CD, **서버 배포 구성 (어디에 띄울지 포함, 맨 마지막에 결정)** | 예정 |
 
@@ -49,6 +49,23 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 - 장보기 목록은 Workspace당 하나(shopping_items). 목록 여러 개는 필요 시 추가.
 - 통화는 Workspace 기본 통화 하나.
 
+## Phase 5 결과
+
+| # | 작업 | 산출물 |
+| --- | --- | --- |
+| 1 | 스키마: workspace_modules.min_role(기본 VIEWER라 기존 동작 그대로), push_subscriptions, qr_codes, qr_access_logs + CHECK 제약, 실시간 신호 트리거 (추가만) | `20261211055327_phase5_shared_life`, `20261211070000_phase5_live_notify` |
+| 2 | 소유권 이전(비밀번호 재확인, 조건부 갱신 2번으로 OWNER 1명 유지) | `core/workspace` |
+| 3 | 모듈 공개 범위: Guard·검색·Graph·활동·자동화 저장·QR·가족·실시간 모두 서버에서 적용 | `core/module-registry` 외 |
+| 4 | 가족 현황(멤버별 할 일 분담), Life QR(만들기·인쇄·스캔·열람 기록·폐기) | `modules/family`, `modules/qr`, `app/q/[code]` |
+| 5 | Web Push: 구독 관리, `notification.created` 이벤트 → Consumer 발송, 만료 구독 정리 | `core/push`, `public/sw.js` |
+| 6 | 실시간 동기화: DB 트리거 + LISTEN/NOTIFY → SSE, 웹은 해당 모듈 쿼리만 갱신 | `core/live`, `components/shell/live-sync.tsx` |
+| 7 | 테스트: 계약 단위 6건, API e2e 14건(소유권 동시 이전·공개 범위·QR 동시 생성·SSE 롤백 무신호 등), 브라우저 확인(PC·375px) | `shared.spec.ts`, `shared.e2e-spec.ts` |
+
+Phase 5에서 설계와 다르게 한 것:
+- **WebSocket 대신 SSE**. Next rewrites 프록시로 같은 출처·쿠키 인증을 유지하려고 (SHARED_LIFE §6).
+- QR은 멤버 전용. 만료형 공개 공유는 예정.
+- 공동 생활비 정산, 알림 받기 설정, 오프라인 캐시, 설치용 PNG 아이콘은 예정.
+
 ## Phase 4.5 결과
 
 | # | 작업 | 산출물 |
@@ -63,6 +80,7 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 평가(합성 평가셋, 학습에 없는 브랜드·가게): 결제한 곳 추출 99.9%, 동네 가게 99.4%, 전체 흐름 96.1%, 자동 확인 오류 0%.
 **실제 알림 100건 비교는 아직 안 했다** — 합성 데이터라 실제 정확도는 낮을 수 있다 (AI_CATEGORIZATION §4).
 
+## Phase 4 결과
 
 | # | 작업 | 산출물 |
 | --- | --- | --- |
@@ -77,7 +95,7 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 
 Phase 4에서 설계와 다르게 한 것:
 - **React Flow 노드 편집기 대신 단계형 폼**. v1 규칙은 한 줄 흐름이라 캔버스가 정보를 더하지 않고, 모바일에서도 같은 화면을 쓸 수 있다.
-- **Web Push는 Phase 5로 옮겼다**. 지금은 앱 안 알림만 있다. 알림 받기 설정(notification_preferences)은 만들지 않았다 (예정).
+- **Web Push는 Phase 5로 옮겼다** (Phase 5에서 구현). 알림 받기 설정(notification_preferences)은 만들지 않았다 (예정).
 - **cron 문자열 대신 매일/매주/매월 + 시각** 구조. BullMQ 대신 DB 폴링 (Phase 3과 같은 이유).
 - 규칙은 마지막으로 저장한 사람 권한으로 실행한다 (규칙별 서비스 계정 없음).
 - 예산 초과(budget.exceeded)·문서 만료 이벤트는 해당 기능이 없어 빠졌다.

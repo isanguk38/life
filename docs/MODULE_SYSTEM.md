@@ -45,8 +45,8 @@ interface ModuleManifest {
 | tasks | 할 일 | – | available (P3) |
 | maintenance | 유지보수 | calendar | available (P3) |
 | automation | 자동화 | – | available (P4) |
-| family | 가족 | – | planned (P5) |
-| qr | Life QR | inventory | planned (P5) |
+| family | 가족 | tasks | available (P5) |
+| qr | Life QR | inventory | available (P5) |
 | health | 건강 | – | planned (P6) |
 | vehicle | 자동차 | maintenance | planned (P6) |
 | documents | 문서 | – | planned (P6) |
@@ -57,6 +57,8 @@ interface ModuleManifest {
 `available` 모듈은 켜져 있을 때 `apps/web/src/modules/module-pages.tsx`에 등록된 실제 화면을 보여 주고,
 아직 남은 기능(`plannedFeatures`)은 화면 아래 "앞으로 추가될 기능"으로 표시한다.
 꺼진 모듈의 API는 서버에서 403 `MODULE_DISABLED`로 거부한다 (`@RequireModule`, WorkspaceGuard). 끄더라도 데이터는 삭제하지 않는다.
+
+**공개 범위 (Phase 5)**: 켜진 모듈도 `min_role`보다 낮은 역할의 멤버에게는 403 `MODULE_RESTRICTED`이고 메뉴·검색·활동·실시간 신호에서 빠진다. OWNER는 항상 본다. 자세한 적용 범위는 [SHARED_LIFE.md](SHARED_LIFE.md) §2.
 
 ## 4. 활성화 규칙
 

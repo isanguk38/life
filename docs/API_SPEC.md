@@ -24,7 +24,7 @@
 
 전체 목록: `packages/contracts/src/errors.ts`.
 
-## 엔드포인트 (Phase 1~4)
+## 엔드포인트 (Phase 1~5)
 
 ### Auth
 
@@ -72,6 +72,9 @@
 | GET | `/modules` | 로그인 | 전체 모듈 카탈로그 |
 | GET | `/workspaces/:wid/modules` | VIEWER | 카탈로그 + 활성화 상태 |
 | PUT | `/workspaces/:wid/modules/:key` | ADMIN | `{ enabled, includeDependencies?, cascade? }` |
+| PATCH | `/workspaces/:wid/modules/:key/visibility` | ADMIN | `{ minRole: VIEWER\|MEMBER\|ADMIN }` 공개 범위 (Phase 5). 코어 모듈은 400 `MODULE_CORE` |
+
+목록 항목에는 `minRole`, `visible`(내가 볼 수 있는지)이 있다. 볼 수 없는 모듈의 API는 403 `MODULE_RESTRICTED`.
 
 ### Dashboard / Activity
 
@@ -234,6 +237,23 @@
 | GET | `/notifications?unread&limit` | 멤버 | 내 알림 + `unreadCount` |
 | POST | `/notifications/read-all` | 멤버 | 모두 읽음 → `{ updated }` |
 | POST | `/notifications/:notificationId/read` | 멤버 | 204. 내 알림이 아니면 404 |
+
+### Phase 5 Shared Life (SHARED_LIFE.md)
+
+| Method | Path | 권한 | 설명 |
+| --- | --- | --- | --- |
+| POST | `/workspaces/:id/ownership` | OWNER | `{ userId, password }` 소유권 이전. 비밀번호 틀림 400, 개인 공간 409, 멤버 아님 404 → 갱신된 멤버 목록 |
+| GET | `/workspaces/:id/family` | family 모듈 | 멤버별 할 일 분담 `{ tasksEnabled, members[] }` |
+| GET | `/workspaces/:id/qr?targetType&targetId` | qr 모듈 | QR 목록 (볼 수 없는 대상 제외, `openCount`, `lastOpenedAt`) |
+| POST | `/workspaces/:id/qr` | MEMBER | `{ targetType: item\|space, targetId }` 쓰는 중인 QR이 있으면 그것을 돌려줌 |
+| DELETE | `/workspaces/:id/qr/:qrId` | MEMBER | 폐기 |
+| POST | `/qr/:code/open` | 로그인 | `{ workspaceId, targetType, targetId, path }`. 멤버 아님·없음 404 `QR_NOT_FOUND`, 폐기 410 `QR_REVOKED` |
+| GET | `/me/push` | 로그인 | `{ enabled, publicKey, subscriptions[] }` |
+| POST | `/me/push/subscriptions` | 로그인 | `{ endpoint(https), keys: { p256dh, auth }, label? }` 미설정 503 `PUSH_NOT_CONFIGURED` |
+| POST | `/me/push/subscriptions/remove` | 로그인 | `{ endpoint }` 이 브라우저 구독 해제 |
+| DELETE | `/me/push/subscriptions/:id` | 로그인 | 내 기기 구독 해제 |
+| POST | `/me/push/test` | 로그인 | 내 기기로 시험 알림 |
+| GET | `/workspaces/:id/live` | VIEWER | SSE `text/event-stream`. `data: { scope, action }` (데이터 내용 없음), 25초마다 `{ scope: 'ping' }` |
 
 ### Health
 

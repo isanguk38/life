@@ -14,6 +14,7 @@ import {
   OutboxStatsDto,
   SearchHitDto,
   SearchResultDto,
+  WorkspaceRole,
 } from '@life-os/contracts';
 import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
@@ -87,9 +88,9 @@ export class GraphService implements OnModuleInit {
     });
   }
 
-  private async enabledModules(workspaceId: string): Promise<Set<ModuleKey>> {
-    const list = await this.modules.list(workspaceId);
-    return new Set(list.filter((m) => m.enabled).map((m) => m.key));
+  /** 켜져 있고 이 역할이 볼 수 있는 모듈 (Phase 5 공개 범위). 서버 내부 호출은 OWNER 기준 */
+  private enabledModules(workspaceId: string, role: WorkspaceRole = 'OWNER'): Promise<Set<ModuleKey>> {
+    return this.modules.visibleSet(workspaceId, role);
   }
 
   private async summarize(workspaceId: string, refs: EntityRef[], enabled: Set<ModuleKey>): Promise<Map<string, EntitySummary>> {
@@ -101,15 +102,15 @@ export class GraphService implements OnModuleInit {
       const found = on ? await this.resolvers[type].summaries(workspaceId, ids) : new Map<string, Summary>();
       for (const id of ids) {
         const s = found.get(id);
-        out.set(`${type}:${id}`, s ? { type, ...s, available: true } : { type, id, title: on ? '삭제된 항목' : `${ENTITY_META[type].label} (모듈 꺼짐)`, subtitle: null, available: false });
+        out.set(`${type}:${id}`, s ? { type, ...s, available: true } : { type, id, title: on ? '삭제된 항목' : `${ENTITY_META[type].label} (볼 수 없음)`, subtitle: null, available: false });
       }
     }
     return out;
   }
 
-  async list(workspaceId: string, ref: EntityRef): Promise<EntityLinkDto[]> {
-    const enabled = await this.enabledModules(workspaceId);
-    if (!enabled.has(ENTITY_META[ref.type].module)) throw new AppError('MODULE_DISABLED', 403, '이 모듈이 꺼져 있습니다');
+  async list(workspaceId: string, ref: EntityRef, role: WorkspaceRole = 'OWNER'): Promise<EntityLinkDto[]> {
+    const enabled = await this.enabledModules(workspaceId, role);
+    if (!enabled.has(ENTITY_META[ref.type].module)) throw new AppError('MODULE_DISABLED', 403, '이 모듈이 꺼져 있거나 볼 수 없습니다');
     const rows = await this.prisma.entityLink.findMany({
       where: { workspaceId, OR: [{ sourceType: ref.type, sourceId: ref.id }, { targetType: ref.type, targetId: ref.id }] },
       orderBy: { createdAt: 'desc' },
@@ -129,9 +130,9 @@ export class GraphService implements OnModuleInit {
   }
 
   async create(member: WorkspaceMemberContext, input: CreateLinkInput): Promise<EntityLinkDto[]> {
-    const enabled = await this.enabledModules(member.workspaceId);
+    const enabled = await this.enabledModules(member.workspaceId, member.role);
     for (const ref of [input.source, input.target]) {
-      if (!enabled.has(ENTITY_META[ref.type].module)) throw new AppError('MODULE_DISABLED', 403, `${ENTITY_META[ref.type].label} 모듈이 꺼져 있습니다`);
+      if (!enabled.has(ENTITY_META[ref.type].module)) throw new AppError('MODULE_DISABLED', 403, `${ENTITY_META[ref.type].label} 모듈이 꺼져 있거나 볼 수 없습니다`);
       const found = await this.resolvers[ref.type].summaries(member.workspaceId, [ref.id]);
       if (!found.has(ref.id)) throw Errors.notFound(ENTITY_META[ref.type].label);
     }
@@ -148,7 +149,7 @@ export class GraphService implements OnModuleInit {
         metadata: { target: `${input.target.type}:${input.target.id}` },
       });
     });
-    return this.list(member.workspaceId, input.source);
+    return this.list(member.workspaceId, input.source, member.role);
   }
 
   /** 사람이 만든 연결만 해제할 수 있다. 자동 연결(구독 결제)은 원본(거래·구독)을 고치면 따라 바뀐다 */
@@ -157,7 +158,7 @@ export class GraphService implements OnModuleInit {
       const link = await tx.entityLink.findFirst({ where: { id: linkId, workspaceId: member.workspaceId } });
       if (!link) throw Errors.notFound('연결');
       if (link.relation !== 'related') throw new AppError('VALIDATION_FAILED', 400, '자동으로 만든 연결은 직접 해제할 수 없습니다');
-      const enabled = await this.enabledModules(member.workspaceId);
+      const enabled = await this.enabledModules(member.workspaceId, member.role);
       for (const t of [link.sourceType, link.targetType] as EntityType[]) {
         if (!enabled.has(ENTITY_META[t].module)) throw new AppError('MODULE_DISABLED', 403, `${ENTITY_META[t].label} 모듈이 꺼져 있습니다`);
       }
@@ -174,8 +175,8 @@ export class GraphService implements OnModuleInit {
   }
 
   /** 통합 검색: 켜진 모듈만, 모듈별 최대 limit건 */
-  async search(workspaceId: string, q: string, limit: number): Promise<SearchResultDto> {
-    const enabled = await this.enabledModules(workspaceId);
+  async search(workspaceId: string, q: string, limit: number, role: WorkspaceRole = 'OWNER'): Promise<SearchResultDto> {
+    const enabled = await this.enabledModules(workspaceId, role);
     const types = EntityTypes.filter((t) => enabled.has(ENTITY_META[t].module));
     const results = await Promise.all(types.map(async (type) => (await this.resolvers[type].search(workspaceId, q, limit)).map((s) => ({ type, ...s }))));
     const hits: SearchHitDto[] = results.flat().map((h) => ({ ...h, available: true, module: ENTITY_META[h.type].module }));

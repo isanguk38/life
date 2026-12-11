@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { getModule, hasRole, ModuleKey, WorkspaceRole } from '@life-os/contracts';
+import { canViewModule, getModule, hasRole, ModuleKey, WorkspaceRole } from '@life-os/contracts';
 import { AppError, Errors } from '../../common/app-error';
 import { AppRequest, REQUIRED_MODULE, REQUIRED_ROLE } from '../../common/request-context';
 import { ModuleRegistryService } from '../module-registry/module-registry.service';
@@ -43,8 +43,14 @@ export class WorkspaceGuard implements CanActivate {
     if (!hasRole(membership.role, required)) throw Errors.roleInsufficient(required);
 
     const moduleKey = this.reflector.getAllAndOverride<ModuleKey | undefined>(REQUIRED_MODULE, [context.getHandler(), context.getClass()]);
-    if (moduleKey && !(await this.modules.isEnabled(workspaceId, moduleKey))) {
-      throw new AppError('MODULE_DISABLED', 403, `'${getModule(moduleKey)?.name ?? moduleKey}' 모듈이 꺼져 있습니다`, { module: moduleKey });
+    if (moduleKey) {
+      const access = await this.modules.access(workspaceId, moduleKey);
+      const name = getModule(moduleKey)?.name ?? moduleKey;
+      if (!access.enabled) throw new AppError('MODULE_DISABLED', 403, `'${name}' 모듈이 꺼져 있습니다`, { module: moduleKey });
+      // 공개 범위 (Phase 5): 매 요청 DB 값으로 확인 → 바꾸면 다음 요청부터 바로 반영
+      if (!canViewModule(membership.role, access.minRole)) {
+        throw new AppError('MODULE_RESTRICTED', 403, `'${name}'은(는) 이 공간에서 ${access.minRole === 'ADMIN' ? '관리자만' : '일반 멤버 이상만'} 볼 수 있습니다`, { module: moduleKey });
+      }
     }
 
     req.member = { workspaceId, userId: req.auth.userId, role: membership.role };

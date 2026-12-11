@@ -187,6 +187,10 @@ export interface WorkspaceModuleDto {
   navOrder: number;
   plannedFeatures: string[];
   enabled: boolean;
+  /** 이 모듈 데이터를 볼 수 있는 최소 역할 (Phase 5). OWNER는 항상 볼 수 있다 */
+  minRole: WorkspaceRole;
+  /** 요청한 사용자가 이 모듈을 볼 수 있는가 */
+  visible: boolean;
 }
 
 export interface SetModuleResultDto {

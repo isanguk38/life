@@ -50,7 +50,7 @@ workspaces 1──* audit_logs *──0..1 users   (actor)
 ### 3.2 Owner 불변식
 
 - Workspace마다 OWNER는 정확히 1명. OWNER 역할로의 변경·OWNER 제거·OWNER 탈퇴는 거부한다.
-- 소유권 이전은 Phase 5에서 별도 트랜잭션 API로 제공한다.
+- 소유권 이전은 `POST /workspaces/:id/ownership` 한 트랜잭션에서 조건부 `updateMany` 2번(현재 OWNER 강등 → 대상 승격)으로 한다. 강등이 0행이면 409 (Phase 5).
 
 ### 3.3 모듈 활성화
 
@@ -144,9 +144,22 @@ CHECK 제약: 유지보수 주기 1~365, 비용·구독 금액 > 0, 결제일 1~
 - 추가만 했다. 기존 거래는 둘 다 NULL로 남는다 (데이터 변경 없음). 확신도는 정수 %로 저장한다 (부동소수점 저장 피함).
 - 분류 사전·모델은 DB가 아니라 코드 패키지(`@life-os/categorizer`)에 들어 있다.
 
-## 8. 이후 Phase 테이블 (예정)
+## 8. Phase 5 테이블 (구현됨)
+
+| 테이블 | 용도 | 핵심 제약 |
+| --- | --- | --- |
+| workspace_modules | `min_role`(WorkspaceRole, 기본 VIEWER) 추가 — 모듈 공개 범위 | 기본값이 기존 동작과 같아 데이터 변경 없음 |
+| push_subscriptions | 사용자 기기별 Web Push 구독(endpoint, p256dh, auth, 기기 이름, 연속 실패 수, 마지막 성공) | `endpoint` UNIQUE, `failure_count >= 0` CHECK, user CASCADE |
+| qr_codes | Life QR (공간, 대상 종류·id, 무작위 코드, 만든 사람, 폐기 시각) | `code` UNIQUE, `target_type IN (space, item)` CHECK, workspace CASCADE |
+| qr_access_logs | QR 열람 기록 (사용자, 결과, 시각) | `result IN (opened, denied, revoked)` CHECK, qr_code CASCADE |
+
+- 마이그레이션 `20261211055327_phase5_shared_life`(추가만), `20261211070000_phase5_live_notify`(트리거 함수 `lifeos_live_audit`·`lifeos_live_notification`:
+  audit_logs·notifications INSERT 시 `pg_notify('lifeos_live', …)`. 데이터는 바꾸지 않는다).
+- QR 대상(물건·장소)은 다른 모듈 소유라 FK를 두지 않는다. 열 때 해당 모듈 공개 메서드로 존재·이름을 확인한다.
+- 같은 대상의 쓰는 중인 QR 1개는 advisory lock으로 보장한다 (부분 unique 대신: Prisma 스키마로 표현하지 못해서).
+
+## 9. 이후 Phase 테이블 (예정)
 
 | Phase | 테이블 |
 | --- | --- |
-| 5 | qr_codes, qr_access_logs, push_subscriptions |
 | 6 | health_records, workout_records, vehicles, vehicle_maintenances, documents, document_versions, space_layouts, custom_module_definitions |

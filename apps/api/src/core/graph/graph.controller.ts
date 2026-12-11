@@ -17,7 +17,7 @@ export class GraphController {
   @Get('links')
   @ApiZodQuery(linkQuerySchema)
   list(@CurrentMember() m: WorkspaceMemberContext, @Query(zod(linkQuerySchema)) q: z.output<typeof linkQuerySchema>): Promise<EntityLinkDto[]> {
-    return this.graph.list(m.workspaceId, q);
+    return this.graph.list(m.workspaceId, q, m.role);
   }
 
   @Post('links')
@@ -38,7 +38,7 @@ export class GraphController {
   @Get('search')
   @ApiZodQuery(searchQuerySchema)
   search(@CurrentMember() m: WorkspaceMemberContext, @Query(zod(searchQuerySchema)) q: z.output<typeof searchQuerySchema>): Promise<SearchResultDto> {
-    return this.graph.search(m.workspaceId, q.q, q.limit);
+    return this.graph.search(m.workspaceId, q.q, q.limit, m.role);
   }
 
   /** 도메인 이벤트 처리 상태 (관리자) */

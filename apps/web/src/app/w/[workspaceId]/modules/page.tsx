@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { MODULES_BY_KEY, type ModuleKey, type WorkspaceModuleDto } from '@life-os/contracts';
+import { MODULE_VISIBILITY_LABEL, ModuleVisibilityRoles, MODULES_BY_KEY, type ModuleKey, type WorkspaceModuleDto } from '@life-os/contracts';
 import { useWorkspaceContext } from '@/components/shell/workspace-context';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -11,6 +11,8 @@ import { Badge, PlannedBadge, Switch } from '@/components/ui/misc';
 import { isApiError } from '@/lib/api';
 import { ModuleIcon } from '@/lib/icons';
 import { useSetModule } from '@/lib/queries';
+import { useSetModuleVisibility } from '@/lib/shared-queries';
+import { Select } from '@/components/ui/form';
 
 const CATEGORY_LABEL: Record<string, string> = {
   core: '기본',
@@ -30,8 +32,9 @@ interface PendingChange {
 const names = (keys: ModuleKey[]) => keys.map((k) => MODULES_BY_KEY[k]?.name ?? k).join(', ');
 
 export default function ModulesPage() {
-  const { workspace, modules, can, base } = useWorkspaceContext();
+  const { workspace, allModules: modules, can, base } = useWorkspaceContext();
   const setModule = useSetModule(workspace.id);
+  const setVisibility = useSetModuleVisibility(workspace.id);
   const [pending, setPending] = useState<PendingChange | null>(null);
   const [busyKey, setBusyKey] = useState<ModuleKey | null>(null);
   const manage = can('modules.manage');
@@ -69,6 +72,7 @@ export default function ModulesPage() {
         <p className="mt-1 text-fg-muted">
           필요한 기능만 켜서 사용하세요. 모듈을 꺼도 데이터는 삭제되지 않습니다.
           {!manage && ' 모듈 변경은 관리자 이상만 할 수 있습니다.'}
+          {manage && ' 공개 범위로 재정처럼 민감한 모듈을 관리자만 보게 할 수 있습니다 (소유자는 항상 봅니다).'}
         </p>
       </header>
 
@@ -97,6 +101,36 @@ export default function ModulesPage() {
                   </div>
                   <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{m.description}</p>
                   {m.dependencies.length > 0 && <p className="mt-0.5 text-[12px] leading-4 text-fg-subtle">필요한 모듈: {names(m.dependencies)}</p>}
+                  {!m.isCore && m.status === 'available' && manage && (
+                    <label className="mt-1.5 flex items-center gap-2 text-[12px] text-fg-muted">
+                      공개 범위
+                      <Select
+                        value={m.minRole === 'OWNER' ? 'ADMIN' : m.minRole}
+                        disabled={setVisibility.isPending}
+                        onChange={(e) => {
+                          const minRole = e.target.value as (typeof ModuleVisibilityRoles)[number];
+                          setVisibility.mutate(
+                            { key: m.key, minRole },
+                            {
+                              onSuccess: () => toast.success(`${m.name}: ${MODULE_VISIBILITY_LABEL[minRole]}`),
+                              onError: (err) => toast.error(isApiError(err) ? err.message : '바꾸지 못했습니다'),
+                            },
+                          );
+                        }}
+                        className="h-7 w-40 text-[12px]"
+                        aria-label={`${m.name} 공개 범위`}
+                      >
+                        {ModuleVisibilityRoles.map((r) => (
+                          <option key={r} value={r}>
+                            {MODULE_VISIBILITY_LABEL[r]}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                  )}
+                  {!m.isCore && !manage && m.minRole !== 'VIEWER' && (
+                    <p className="mt-0.5 text-[12px] leading-4 text-fg-subtle">공개 범위: {MODULE_VISIBILITY_LABEL[m.minRole as (typeof ModuleVisibilityRoles)[number]] ?? m.minRole}</p>
+                  )}
                 </div>
                 <Switch
                   checked={m.enabled}

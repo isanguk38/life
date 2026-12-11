@@ -31,11 +31,13 @@ export class AuditService {
   }
 
   /** Workspace 범위 활동 (최신순, 커서 페이지네이션) */
-  async listForWorkspace(workspaceId: string, limit: number, cursor?: string): Promise<ActivityPageDto> {
+  /** hiddenPrefixes: 요청한 멤버가 볼 수 없는 모듈의 action 접두어 (Phase 5 공개 범위) */
+  async listForWorkspace(workspaceId: string, limit: number, cursor?: string, hiddenPrefixes: string[] = []): Promise<ActivityPageDto> {
     const decoded = decodeCursor(cursor);
     const rows = await this.prisma.auditLog.findMany({
       where: {
         workspaceId,
+        ...(hiddenPrefixes.length && { NOT: hiddenPrefixes.map((p) => ({ action: { startsWith: p } })) }),
         ...(decoded && {
           OR: [{ createdAt: { lt: decoded.createdAt } }, { createdAt: decoded.createdAt, id: { lt: decoded.id } }],
         }),

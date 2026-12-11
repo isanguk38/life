@@ -90,6 +90,33 @@ export class TasksService {
     return this.toDtos(this.prisma, member.workspaceId, rows);
   }
 
+/**
+   * 담당자별 할 일 분담 수치 (가족 화면, Phase 5). 담당자 없음은 키 null.
+   * 이번 주 = 오늘부터 7일 (Workspace 시간대), 완료 = 최근 7일
+   */
+  async loadByAssignee(workspaceId: string): Promise<Map<string | null, { open: number; overdue: number; dueThisWeek: number; completedThisWeek: number }>> {
+    const { timezone } = await this.workspaces.getSettings(workspaceId);
+    const today = toDbDate(todayIn(timezone));
+    const weekEnd = new Date(today.getTime() + 6 * 86_400_000);
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    const [open, overdue, dueSoon, done] = await Promise.all([
+      this.prisma.task.groupBy({ by: ['assigneeId'], where: { workspaceId, status: 'OPEN' }, _count: { _all: true } }),
+      this.prisma.task.groupBy({ by: ['assigneeId'], where: { workspaceId, status: 'OPEN', dueOn: { lt: today } }, _count: { _all: true } }),
+      this.prisma.task.groupBy({ by: ['assigneeId'], where: { workspaceId, status: 'OPEN', dueOn: { gte: today, lte: weekEnd } }, _count: { _all: true } }),
+      this.prisma.task.groupBy({ by: ['assigneeId'], where: { workspaceId, status: 'DONE', completedAt: { gte: since } }, _count: { _all: true } }),
+    ]);
+    const out = new Map<string | null, { open: number; overdue: number; dueThisWeek: number; completedThisWeek: number }>();
+    const row = (k: string | null) => {
+      if (!out.has(k)) out.set(k, { open: 0, overdue: 0, dueThisWeek: 0, completedThisWeek: 0 });
+      return out.get(k)!;
+    };
+    for (const r of open) row(r.assigneeId).open = r._count._all;
+    for (const r of overdue) row(r.assigneeId).overdue = r._count._all;
+    for (const r of dueSoon) row(r.assigneeId).dueThisWeek = r._count._all;
+    for (const r of done) row(r.assigneeId).completedThisWeek = r._count._all;
+    return out;
+  }
+
   async get(workspaceId: string, id: string): Promise<TaskDto> {
     const t = await this.prisma.task.findFirst({ where: { id, workspaceId } });
     if (!t) throw Errors.notFound('할 일');

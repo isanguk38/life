@@ -37,7 +37,7 @@
 | Life Graph / Domain Event | 엔티티 연결, Transactional Outbox | 3 |
 | Calendar / Tasks / Maintenance / Subscription | 일정, 할 일·습관, 유지보수 주기, 정기결제 | 3 |
 | Automation | WHEN–IF–THEN 규칙, 스케줄러, 실행 이력, 편집기 | 4 |
-| Family / Life QR / PWA / 실시간 동기화 | 공유 기능 고도화, QR, 모바일 설치 | 5 |
+| Family / Life QR / PWA / 실시간 동기화 | 가족 현황, 소유권 이전, 모듈 공개 범위, QR, 휴대폰 알림, 모바일 설치, 실시간 동기화 ([SHARED_LIFE.md](SHARED_LIFE.md)) | 5 |
 | Health / Vehicle / Documents / 2D 공간 편집기 / 커스텀 모듈 | 고급 모듈 | 6 |
 | 운영 준비 | 보안 검증, 부하 테스트, 백업·복원, 모니터링 | 7 |
 
@@ -59,7 +59,7 @@
 | 모듈 비활성화 | 데이터 보존, 메뉴·위젯만 숨김. 재활성화 시 그대로 복구 |
 | Workspace 탈퇴 | 멤버십 삭제. 본인이 만든 공유 데이터는 Workspace에 남는다 |
 | Workspace 삭제 | Owner만 가능, 개인 공간은 삭제 불가(계정 삭제 시 함께 삭제). 소속 데이터 전부 삭제 |
-| 계정 삭제 | 비밀번호 재확인. 다른 멤버가 있는 공간의 Owner이면 거부(먼저 삭제 또는 소유권 이전 — 이전은 Phase 5). 개인 공간·세션 삭제, 감사 로그의 actor는 NULL 처리 |
+| 계정 삭제 | 비밀번호 재확인. 다른 멤버가 있는 공간의 Owner이면 거부(먼저 공간 삭제 또는 소유권 이전). 개인 공간·세션 삭제, 감사 로그의 actor는 NULL 처리 |
 | 데이터 내보내기 | Phase 7 (백업·복원과 함께) |
 
 ## 7. 비목표 (현재)

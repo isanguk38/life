@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  canViewModule,
+  WorkspaceRole,
   AUTOMATION_ACTIONS,
   AuditActions,
   AutomationDefinition,
@@ -96,14 +98,21 @@ export class AutomationService {
     return (await this.toDtos(workspaceId, [rule]))[0]!;
   }
 
-  /** 트리거 이벤트를 내는 모듈과 액션 대상 모듈이 켜져 있어야 저장할 수 있다 */
-  private async assertModulesEnabled(db: Tx | PrismaService, workspaceId: string, def: AutomationDefinition): Promise<void> {
+  /**
+   * 트리거 이벤트를 내는 모듈과 액션 대상 모듈이 켜져 있어야 저장할 수 있다.
+   * 저장하는 사람이 볼 수 없는 모듈(공개 범위, Phase 5)은 규칙에 쓸 수 없다 (알림으로 내용이 새는 것을 막는다)
+   */
+  private async assertModulesEnabled(db: Tx | PrismaService, workspaceId: string, def: AutomationDefinition, role: WorkspaceRole): Promise<void> {
     const needed = new Set<ModuleKey>();
     if (def.trigger.type === 'event') needed.add(triggerEventMeta(def.trigger.event)!.module);
     for (const a of def.actions) needed.add(AUTOMATION_ACTIONS[a.type].module);
     for (const key of needed) {
-      if (!(await this.modules.isEnabled(workspaceId, key, db))) {
+      const access = await this.modules.access(workspaceId, key, db);
+      if (!access.enabled) {
         throw new AppError('MODULE_DISABLED', 409, `이 규칙을 쓰려면 ${MODULES_BY_KEY[key].name} 모듈을 먼저 켜세요`, { moduleKey: key });
+      }
+      if (!canViewModule(role, access.minRole)) {
+        throw new AppError('MODULE_RESTRICTED', 403, `${MODULES_BY_KEY[key].name} 모듈을 볼 수 없어 이 규칙을 저장할 수 없습니다`, { moduleKey: key });
       }
     }
   }
@@ -123,7 +132,7 @@ export class AutomationService {
     let id: string;
     try {
       id = await this.prisma.$transaction(async (tx) => {
-        await this.assertModulesEnabled(tx, member.workspaceId, input.definition);
+        await this.assertModulesEnabled(tx, member.workspaceId, input.definition, member.role);
         const created = await tx.automationRule.create({
           data: {
             workspaceId: member.workspaceId,
@@ -159,7 +168,7 @@ export class AutomationService {
         const def = input.definition ?? parseDefinition(rule);
         if (!def) throw new AppError('VALIDATION_FAILED', 400, '규칙 정의를 다시 저장하세요');
         const enabled = input.enabled ?? rule.enabled;
-        if (input.definition || (enabled && !rule.enabled)) await this.assertModulesEnabled(tx, member.workspaceId, def);
+        if (input.definition || (enabled && !rule.enabled)) await this.assertModulesEnabled(tx, member.workspaceId, def, member.role);
         // 정의를 바꾸거나 다시 켜면 다음 실행 시각을 지금 기준으로 다시 계산 (꺼져 있던 동안 놓친 회차는 실행하지 않음)
         const reschedule = Boolean(input.definition) || (enabled && !rule.enabled);
         const changed = await tx.automationRule.updateMany({

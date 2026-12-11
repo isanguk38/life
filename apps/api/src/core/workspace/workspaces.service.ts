@@ -5,6 +5,7 @@ import {
   canRemoveMember,
   CreateWorkspaceInput,
   MemberDto,
+  TransferOwnershipInput,
   UpdateMemberInput,
   UpdateWorkspaceInput,
   WorkspaceDto,
@@ -14,6 +15,7 @@ import { AppError } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { PasswordService } from '../auth/password.service';
 
 function toDto(w: Workspace, myRole: WorkspaceRole, memberCount: number): WorkspaceDto {
   return {
@@ -39,6 +41,7 @@ export class WorkspacesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly passwords: PasswordService,
   ) {}
 
   /** 가입 시 개인 공간 생성 (가입 트랜잭션 안에서 호출) */
@@ -171,6 +174,44 @@ export class WorkspacesService {
         entityType: 'member',
         entityId: targetUserId,
         metadata: { from: target.role, to: input.role },
+      });
+    });
+    return this.listMembers(actor.workspaceId);
+  }
+
+  /**
+   * 소유권 이전 (Phase 5, OWNER만). 비밀번호로 본인 확인 후 한 트랜잭션에서
+   * 대상 → OWNER, 나 → ADMIN. 두 갱신 모두 조건부라 동시에 두 번 넘겨도 OWNER는 정확히 1명으로 남는다.
+   */
+  async transferOwnership(actor: WorkspaceMemberContext, input: TransferOwnershipInput): Promise<MemberDto[]> {
+    if (input.userId === actor.userId) throw new AppError('OWNERSHIP_TARGET_INVALID', 400, '이미 소유자입니다');
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { passwordHash: true } });
+    if (!(await this.passwords.verify(user.passwordHash, input.password))) {
+      throw new AppError('PASSWORD_INCORRECT', 400, '비밀번호가 맞지 않습니다');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const workspace = await tx.workspace.findUniqueOrThrow({ where: { id: actor.workspaceId }, select: { type: true } });
+      if (workspace.type === 'PERSONAL') throw new AppError('PERSONAL_WORKSPACE_RESTRICTED', 409, '개인 공간은 소유권을 넘길 수 없습니다');
+      const target = await tx.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId: actor.workspaceId, userId: input.userId } },
+      });
+      if (!target) throw new AppError('OWNERSHIP_TARGET_INVALID', 404, '이 공간의 멤버에게만 넘길 수 있습니다');
+      // 1) 내가 아직 OWNER일 때만 ADMIN으로 (동시 이전·이미 넘긴 경우 0행)
+      const demoted = await tx.workspaceMember.updateMany({
+        where: { workspaceId: actor.workspaceId, userId: actor.userId, role: 'OWNER' },
+        data: { role: 'ADMIN' },
+      });
+      if (demoted.count === 0) throw new AppError('OWNER_INVARIANT', 409, '이미 소유권이 바뀌었습니다. 새로고침하세요');
+      // 2) 대상이 그 사이 나가지 않았을 때만 OWNER로
+      const promoted = await tx.workspaceMember.updateMany({ where: { id: target.id }, data: { role: 'OWNER' } });
+      if (promoted.count === 0) throw new AppError('OWNERSHIP_TARGET_INVALID', 409, '대상 멤버가 방금 나갔습니다');
+      await this.audit.record(tx, {
+        action: AuditActions.OWNERSHIP_TRANSFERRED,
+        workspaceId: actor.workspaceId,
+        actorId: actor.userId,
+        entityType: 'member',
+        entityId: input.userId,
+        metadata: { from: actor.userId, to: input.userId, previousRole: target.role },
       });
     });
     return this.listMembers(actor.workspaceId);

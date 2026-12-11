@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
+import { LiveSync } from '@/components/shell/live-sync';
 import { WorkspaceProvider } from '@/components/shell/workspace-context';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/misc';
@@ -76,6 +77,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
 
   return (
     <WorkspaceProvider me={me.data} workspace={workspace.data} modules={modules.data}>
+      <LiveSync workspaceId={workspace.data.id} />
       <AppShell>{children}</AppShell>
     </WorkspaceProvider>
   );

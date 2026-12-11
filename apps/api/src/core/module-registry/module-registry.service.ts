@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
   AuditActions,
+  canViewModule,
   getModule,
   MODULE_REGISTRY,
   ModuleKey,
@@ -8,8 +9,10 @@ import {
   resolveModuleChange,
   SetModuleInput,
   SetModuleResultDto,
+  SetModuleVisibilityInput,
   validateRegistry,
   WorkspaceModuleDto,
+  WorkspaceRole,
 } from '@life-os/contracts';
 import { AppError } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
@@ -67,8 +70,29 @@ export class ModuleRegistryService implements OnModuleInit {
     return row?.enabled === true;
   }
 
-  async list(workspaceId: string, db: Tx | PrismaService = this.prisma): Promise<WorkspaceModuleDto[]> {
+  /**
+   * 모듈 상태와 공개 범위 한 번에 (WorkspaceGuard가 매 요청 사용).
+   * enabled: 켜져 있는가(core는 항상), minRole: 볼 수 있는 최소 역할 (행이 없으면 VIEWER)
+   */
+  async access(workspaceId: string, key: ModuleKey, db: Tx | PrismaService = this.prisma): Promise<{ enabled: boolean; minRole: WorkspaceRole }> {
+    const row = await db.workspaceModule.findUnique({
+      where: { workspaceId_moduleKey: { workspaceId, moduleKey: key } },
+      select: { enabled: true, minRole: true },
+    });
+    return { enabled: getModule(key)?.isCore === true || row?.enabled === true, minRole: row?.minRole ?? 'VIEWER' };
+  }
+
+  /** 이 역할이 볼 수 있는 켜진 모듈 (검색·연결·활동처럼 여러 모듈을 섞어 보여 주는 곳에서 거른다) */
+  async visibleSet(workspaceId: string, role: WorkspaceRole, db: Tx | PrismaService = this.prisma): Promise<Set<ModuleKey>> {
+    const list = await this.list(workspaceId, db, role);
+    return new Set(list.filter((m) => m.enabled && m.visible).map((m) => m.key));
+  }
+
+  /** role: 요청한 사용자 역할 (visible 계산용). 서버 내부 호출은 생략 → OWNER 기준 */
+  async list(workspaceId: string, db: Tx | PrismaService = this.prisma, role: WorkspaceRole = 'OWNER'): Promise<WorkspaceModuleDto[]> {
     const enabled = await this.enabledSet(db, workspaceId);
+    const restricted = await db.workspaceModule.findMany({ where: { workspaceId, minRole: { not: 'VIEWER' } }, select: { moduleKey: true, minRole: true } });
+    const minRoles = new Map<string, WorkspaceRole>(restricted.map((r) => [r.moduleKey, r.minRole]));
     return [...MODULE_REGISTRY]
       .sort((a, b) => a.navOrder - b.navOrder)
       .map((m) => ({
@@ -84,7 +108,38 @@ export class ModuleRegistryService implements OnModuleInit {
         navOrder: m.navOrder,
         plannedFeatures: m.plannedFeatures,
         enabled: enabled.has(m.key),
+        minRole: minRoles.get(m.key) ?? 'VIEWER',
+        visible: canViewModule(role, minRoles.get(m.key) ?? 'VIEWER'),
       }));
+  }
+
+  /**
+   * 모듈 공개 범위 변경 (ADMIN 이상). 기본 모듈(대시보드 등)은 바꿀 수 없다.
+   * 꺼진 모듈도 미리 정해 둘 수 있다 (켜는 순간부터 적용).
+   */
+  async setVisibility(member: WorkspaceMemberContext, key: string, input: SetModuleVisibilityInput): Promise<WorkspaceModuleDto[]> {
+    const manifest = getModule(key);
+    if (!manifest) throw new AppError('MODULE_UNKNOWN', 404, '알 수 없는 모듈입니다');
+    if (manifest.isCore) throw new AppError('MODULE_CORE', 400, '기본 모듈은 모든 멤버가 봅니다');
+    const moduleKey = key as ModuleKey;
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.workspaceModule.findUnique({ where: { workspaceId_moduleKey: { workspaceId: member.workspaceId, moduleKey } }, select: { minRole: true } });
+      if ((before?.minRole ?? 'VIEWER') === input.minRole) return;
+      await tx.workspaceModule.upsert({
+        where: { workspaceId_moduleKey: { workspaceId: member.workspaceId, moduleKey } },
+        create: { workspaceId: member.workspaceId, moduleKey, enabled: false, minRole: input.minRole, changedById: member.userId },
+        update: { minRole: input.minRole, changedById: member.userId },
+      });
+      await this.audit.record(tx, {
+        action: AuditActions.MODULE_VISIBILITY_CHANGED,
+        workspaceId: member.workspaceId,
+        actorId: member.userId,
+        entityType: 'module',
+        entityId: moduleKey,
+        metadata: { module: moduleKey, from: before?.minRole ?? 'VIEWER', to: input.minRole },
+      });
+    });
+    return this.list(member.workspaceId, this.prisma, member.role);
   }
 
   /**
@@ -137,7 +192,7 @@ export class ModuleRegistryService implements OnModuleInit {
           metadata: { module: k },
         });
       }
-      return { enabled: result.enable, disabled: result.disable, modules: await this.list(member.workspaceId, tx) };
+      return { enabled: result.enable, disabled: result.disable, modules: await this.list(member.workspaceId, tx, member.role) };
     });
   }
 }

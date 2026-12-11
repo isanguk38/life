@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import type { ThemePreference } from '@life-os/contracts';
 import { Section } from '@/components/section';
+import { InstallSection, PushSection } from '@/components/shell/push-settings';
 import { useWorkspaceContext } from '@/components/shell/workspace-context';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/form';
@@ -214,6 +215,8 @@ export default function MePage() {
       </Link>
       <ProfileSection />
       <AppearanceSection />
+      <PushSection />
+      <InstallSection />
       <PasswordSection />
       <SessionsSection />
       <AccountSection />

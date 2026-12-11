@@ -54,11 +54,13 @@ payload 타입은 `DomainEventPayloads`(contracts)에 이벤트 종류별로 고
 | subscription.payment_due | subscription 일일 작업 (7일 안) | subscriptionId, name, amount, daysLeft, dueOn | `automation.trigger` |
 | maintenance.due | maintenance 일일 작업 (30일 지남 ~ 7일 안) | ruleId, name, daysLeft, dueOn | `automation.trigger` |
 | maintenance_rule.deleted / subscription.deleted | maintenance / subscription | ruleId / subscriptionId | `graph.cleanup` |
+| notification.created | notifications (앱 안 알림을 1건 이상 만든 트랜잭션) | dedupeKey, userIds | `push.deliver` |
 
 **Consumer**
 - `subscription.payment-matcher`: 지출 거래의 결제한 곳(공백·대소문자 무시)이 이용 중 구독과 같고 금액이 ±20% 안이면 `subscription_payments` + `entity_links(transaction → subscription, pays)`.
   거래가 수정되어 더 이상 맞지 않거나 삭제되면 연결을 푼다. 구독 모듈이 꺼져 있으면 아무것도 바꾸지 않는다.
 - `graph.cleanup`: 삭제 이벤트의 엔티티가 들어간 `entity_links`를 모두 지운다.
+- `push.deliver` (Phase 5): 받는 사람들의 **아직 안 읽은** 해당 알림을 다시 읽어 등록된 기기로 Web Push 발송. 404/410·5번 연속 실패 구독은 삭제. VAPID 미설정이면 아무것도 하지 않는다. 발송 실패는 다시 던지지 않는다.
 - `automation.trigger`: 이벤트와 맞는 켜진 규칙의 조건을 평가해 실행을 만든다 (AUTOMATION_ENGINE §1). 실행 자체는 같은 워커의 Runner가 한다.
 
 일일 작업 이벤트는 Workspace 시간대 아침 7시 이후 첫 tick에 공간마다 하루 한 번 낸다 (`scheduler_runs`). 자동화가 만든 변경의 이벤트는 actor가 automation이고 causation·correlation을 이어 받는다.

@@ -2,12 +2,15 @@
 
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/components/ui/misc';
 import { isApiError } from '@/lib/api';
+import { initPwa } from '@/lib/pwa';
 
 export function Providers({ children }: { children: ReactNode }) {
+  // 서비스 워커(휴대폰 알림)·설치 안내 (Phase 5)
+  useEffect(() => initPwa(), []);
   const [client] = useState(
     () =>
       new QueryClient({

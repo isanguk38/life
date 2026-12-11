@@ -23,6 +23,7 @@ pnpm dev                 # web http://localhost:3000, API http://localhost:4000
 - API 문서(Swagger): http://localhost:4000/api/docs (production 제외)
 - 웹은 `/api/*` 를 API로 프록시하므로 브라우저는 3000번만 사용한다.
 - PostgreSQL은 호스트 포트 **5433** (기존 로컬 Postgres와 충돌 방지), Redis는 6379.
+- 휴대폰 알림(Web Push)을 쓰려면 `npx web-push generate-vapid-keys`로 만든 키를 `.env`의 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`에 넣는다. 비워 두면 휴대폰 알림만 꺼진다 (앱 안 알림은 그대로). 문서: [docs/SHARED_LIFE.md](docs/SHARED_LIFE.md)
 
 ## 테스트
 

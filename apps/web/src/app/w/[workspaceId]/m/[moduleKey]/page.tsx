@@ -1,6 +1,7 @@
 'use client';
 
-import { CircleDashed } from 'lucide-react';
+import { CircleDashed, Lock } from 'lucide-react';
+import { MODULE_VISIBILITY_LABEL } from '@life-os/contracts';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Suspense } from 'react';
@@ -21,12 +22,23 @@ import { MODULE_PAGES } from '@/modules/module-pages';
  */
 export default function ModulePage() {
   const { moduleKey } = useParams<{ moduleKey: string }>();
-  const { modules, workspace, can, base } = useWorkspaceContext();
+  const { allModules: modules, workspace, can, base } = useWorkspaceContext();
   const setModule = useSetModule(workspace.id);
   const mod = modules.find((m) => m.key === moduleKey);
 
   if (!mod || mod.isCore) {
     return <EmptyState icon={CircleDashed} title="알 수 없는 모듈입니다" action={<Button asChild variant="secondary" size="sm"><Link href={`${base}/modules`}>모듈 목록</Link></Button>} />;
+  }
+
+  // 공개 범위 밖 (Phase 5): 켜져 있어도 이 역할은 볼 수 없다
+  if (mod.enabled && !mod.visible) {
+    return (
+      <EmptyState
+        icon={Lock}
+        title={`${mod.name}은(는) 볼 수 없습니다`}
+        description={`이 공간에서 ${MODULE_VISIBILITY_LABEL[mod.minRole as keyof typeof MODULE_VISIBILITY_LABEL] ?? '일부 멤버'}만 볼 수 있도록 설정되어 있습니다. 필요하면 관리자에게 요청하세요.`}
+      />
+    );
   }
 
   const Page = MODULE_PAGES[mod.key];

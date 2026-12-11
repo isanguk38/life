@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { NotificationDto, NotificationListDto } from '@life-os/contracts';
 import type { Notification } from '@life-os/database';
 import { Errors } from '../../common/app-error';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
+import { EventsService } from '../events/events.service';
 
 export interface NotifyInput {
   workspaceId: string;
@@ -18,11 +20,14 @@ export interface NotifyInput {
 
 /**
  * 앱 안 알림 (notifications 테이블 소유). 사용자는 자기 알림만 본다.
- * 만들기는 다른 모듈(자동화)이 트랜잭션 안에서 notify()를 호출한다. Web Push 전송은 Phase 5.
+ * 만들기는 다른 모듈(자동화)이 트랜잭션 안에서 notify()를 호출한다. 휴대폰 푸시는 notification.created 이벤트로 PushService가 보낸다.
  */
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: EventsService,
+  ) {}
 
   /** 지금 이 Workspace 멤버인 사용자에게만 만든다 (나간 사용자 제외). 만든 수를 돌려준다 */
   async notify(tx: Tx, input: NotifyInput): Promise<number> {
@@ -44,6 +49,10 @@ export class NotificationsService {
       })),
       skipDuplicates: true,
     });
+    // 새로 만든 알림이 있으면 같은 트랜잭션에서 이벤트 → 워커가 휴대폰 푸시 전송 (Phase 5)
+    if (created.count > 0) {
+      await this.events.publish(tx, input.workspaceId, 'notification.created', { type: input.sourceType ?? 'notification', id: input.sourceId ?? randomUUID() }, { dedupeKey: input.dedupeKey, userIds: members.map((m) => m.userId) }, { actor: { type: 'system', id: null } });
+    }
     return created.count;
   }
 

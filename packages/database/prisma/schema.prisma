@@ -64,6 +64,9 @@ model User {
   captureDevices     CaptureDevice[]
   captureEnrollments CaptureEnrollment[]
   notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
+  createdQrCodes     QrCode[]
+  qrAccessLogs       QrAccessLog[]
 
   @@map("users")
 }
@@ -135,6 +138,8 @@ model Workspace {
   schedulerRuns         SchedulerRun[]
   transactionCategories TransactionCategory[]
   transactions          Transaction[]
+  qrCodes               QrCode[]
+  qrAccessLogs          QrAccessLog[]
   budgets               Budget[]
   spaces                Space[]
   items                 Item[]
@@ -204,14 +209,16 @@ model Module {
 
 /// Workspace별 모듈 활성화 상태. 비활성화는 데이터 삭제가 아니다.
 model WorkspaceModule {
-  workspaceId String    @map("workspace_id") @db.Uuid
-  moduleKey   String    @map("module_key") @db.VarChar(40)
+  workspaceId String        @map("workspace_id") @db.Uuid
+  moduleKey   String        @map("module_key") @db.VarChar(40)
   enabled     Boolean
   /// 마지막으로 상태를 바꾼 사용자
-  changedById String?   @map("changed_by_id") @db.Uuid
-  enabledAt   DateTime? @map("enabled_at") @db.Timestamptz(3)
-  disabledAt  DateTime? @map("disabled_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  changedById String?       @map("changed_by_id") @db.Uuid
+  enabledAt   DateTime?     @map("enabled_at") @db.Timestamptz(3)
+  disabledAt  DateTime?     @map("disabled_at") @db.Timestamptz(3)
+  /// 이 모듈 데이터를 볼 수 있는 최소 역할 (Phase 5 공개 범위). 기본 VIEWER = 모든 멤버. OWNER는 항상 볼 수 있다
+  minRole     WorkspaceRole @default(VIEWER) @map("min_role")
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   module    Module    @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
@@ -328,10 +335,10 @@ model TransactionCategory {
   sortOrder   Int             @default(0) @map("sort_order")
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  transactions Transaction[]
-  budget       Budget?
-  merchants    MerchantCategory[]
+  workspace     Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  transactions  Transaction[]
+  budget        Budget?
+  merchants     MerchantCategory[]
   subscriptions Subscription[]
 
   @@unique([workspaceId, kind, name])
@@ -340,33 +347,33 @@ model TransactionCategory {
 
 /// 수입·지출 거래. amount는 항상 양수이며 kind로 방향을 구분한다.
 model Transaction {
-  id          String          @id @default(uuid()) @db.Uuid
-  workspaceId String          @map("workspace_id") @db.Uuid
-  kind        TransactionKind
+  id                 String          @id @default(uuid()) @db.Uuid
+  workspaceId        String          @map("workspace_id") @db.Uuid
+  kind               TransactionKind
   /// 금액 (최소 화폐 단위 정수, > 0)
-  amount      BigInt
-  currency    String          @db.Char(3)
+  amount             BigInt
+  currency           String          @db.Char(3)
   /// 거래일 (Workspace 시간대 기준 날짜)
-  occurredOn  DateTime        @map("occurred_on") @db.Date
-  accountId   String?         @map("account_id") @db.Uuid
-  categoryId  String?         @map("category_id") @db.Uuid
-  memo        String?         @db.VarChar(200)
+  occurredOn         DateTime        @map("occurred_on") @db.Date
+  accountId          String?         @map("account_id") @db.Uuid
+  categoryId         String?         @map("category_id") @db.Uuid
+  memo               String?         @db.VarChar(200)
   /// 결제한 곳 (가맹점). 결제 알림 거래는 알림 본문에서 자동으로 뽑고(Phase 4.5) 사람이 고칠 수 있다
-  merchant    String?         @db.VarChar(60)
+  merchant           String?         @db.VarChar(60)
   /// 카테고리를 누가 정했는지 (NULL: 카테고리 없음 또는 Phase 4.5 이전 거래). MANUAL이면 사람이 고른 값
-  categorySource CategorySource? @map("category_source")
+  categorySource     CategorySource? @map("category_source")
   /// 자동 분류 확신도 (0~100 정수 %). 사람이 고른 값·카테고리 없음이면 NULL
-  categoryConfidence Int?     @map("category_confidence") @db.SmallInt
+  categoryConfidence Int?            @map("category_confidence") @db.SmallInt
   /// 확인 상태. 결제 알림으로 자동 등록된 거래는 PENDING(확인 전)으로 시작한다
-  reviewStatus ReviewStatus   @default(CONFIRMED) @map("review_status")
+  reviewStatus       ReviewStatus    @default(CONFIRMED) @map("review_status")
   /// 다른 모듈이 만든 거래의 출처 (예: shopping_item, notification). shopping_item은 출처 모듈에서만 취소할 수 있다
-  sourceType  String?         @map("source_type") @db.VarChar(32)
-  sourceId    String?         @map("source_id") @db.Uuid
+  sourceType         String?         @map("source_type") @db.VarChar(32)
+  sourceId           String?         @map("source_id") @db.Uuid
   /// 취소(보정) 시각. 취소된 거래는 합계에서 제외되며 원본은 삭제하지 않는다
-  voidedAt    DateTime?       @map("voided_at") @db.Timestamptz(3)
-  createdById String?         @map("created_by_id") @db.Uuid
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  voidedAt           DateTime?       @map("voided_at") @db.Timestamptz(3)
+  createdById        String?         @map("created_by_id") @db.Uuid
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   account   FinanceAccount?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
@@ -449,28 +456,28 @@ model CaptureDevice {
 
 /// 수집한 결제 알림 원본과 처리 결과. (workspace, dedup_key) unique로 같은 알림 재전송을 1건으로 만든다
 model PaymentCapture {
-  id            String          @id @default(uuid()) @db.Uuid
-  workspaceId   String          @map("workspace_id") @db.Uuid
-  deviceId      String?         @map("device_id") @db.Uuid
+  id                    String           @id @default(uuid()) @db.Uuid
+  workspaceId           String           @map("workspace_id") @db.Uuid
+  deviceId              String?          @map("device_id") @db.Uuid
   /// 기기가 만든 중복 방지 키 (패키지 + 게시 시각 + 본문 해시)
-  dedupKey      String          @map("dedup_key") @db.VarChar(128)
-  packageName   String          @map("package_name") @db.VarChar(200)
+  dedupKey              String           @map("dedup_key") @db.VarChar(128)
+  packageName           String           @map("package_name") @db.VarChar(200)
   /// 알림을 보낸 앱 표시 이름 (예: 신한 SOL페이)
-  appName       String          @map("app_name") @db.VarChar(60)
-  title         String?         @db.VarChar(200)
+  appName               String           @map("app_name") @db.VarChar(60)
+  title                 String?          @db.VarChar(200)
   /// 알림 본문 (기기에서 카드·계좌번호 마스킹 후 전송)
-  text          String          @db.VarChar(1000)
-  postedAt      DateTime        @map("posted_at") @db.Timestamptz(3)
-  status        CaptureStatus
-  amount        BigInt?
-  kind          TransactionKind?
+  text                  String           @db.VarChar(1000)
+  postedAt              DateTime         @map("posted_at") @db.Timestamptz(3)
+  status                CaptureStatus
+  amount                BigInt?
+  kind                  TransactionKind?
   /// 취소·환불 알림으로 보임
-  isCancel      Boolean         @default(false) @map("is_cancel")
+  isCancel              Boolean          @default(false) @map("is_cancel")
   /// 만든 거래 (삭제되면 NULL)
-  transactionId String?         @unique @map("transaction_id") @db.Uuid
+  transactionId         String?          @unique @map("transaction_id") @db.Uuid
   /// 같은 금액이 짧은 시간 안에 다른 앱에서 온 거래 (중복 의심)
-  possibleDuplicateOfId String? @map("possible_duplicate_of_id") @db.Uuid
-  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  possibleDuplicateOfId String?          @map("possible_duplicate_of_id") @db.Uuid
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   device    CaptureDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
@@ -731,7 +738,9 @@ model StoredFile {
   @@map("files")
 }
 
-/* ───────────────────────── Phase 3: Domain Event (Transactional Outbox) ───────────────────────── */
+/**
+ * ───────────────────────── Phase 3: Domain Event (Transactional Outbox) ─────────────────────────
+ */
 
 enum OutboxStatus {
   /// 처리 대기 (next_attempt_at 이후 처리)
@@ -784,7 +793,9 @@ model ProcessedEvent {
   @@map("processed_events")
 }
 
-/* ───────────────────────── Phase 3: Life Graph ───────────────────────── */
+/**
+ * ───────────────────────── Phase 3: Life Graph ─────────────────────────
+ */
 
 /// 모듈 사이 엔티티 연결 (예: 할 일 ↔ 물건, 거래 → 구독). 양쪽 존재·같은 Workspace는 각 모듈 서비스로 검증한다
 model EntityLink {
@@ -809,7 +820,9 @@ model EntityLink {
   @@map("entity_links")
 }
 
-/* ───────────────────────── Phase 3: 할 일 ───────────────────────── */
+/**
+ * ───────────────────────── Phase 3: 할 일 ─────────────────────────
+ */
 
 enum TaskStatus {
   OPEN
@@ -858,28 +871,30 @@ model Task {
   @@map("tasks")
 }
 
-/* ───────────────────────── Phase 3: 일정 ───────────────────────── */
+/**
+ * ───────────────────────── Phase 3: 일정 ─────────────────────────
+ */
 
 /// 일정. 반복 일정은 저장하지 않고 조회 구간에서 펼친다 (expandOccurrences)
 model CalendarEvent {
-  id             String     @id @default(uuid()) @db.Uuid
-  workspaceId    String     @map("workspace_id") @db.Uuid
-  title          String     @db.VarChar(120)
-  notes          String?    @db.VarChar(1000)
-  location       String?    @db.VarChar(120)
+  id              String     @id @default(uuid()) @db.Uuid
+  workspaceId     String     @map("workspace_id") @db.Uuid
+  title           String     @db.VarChar(120)
+  notes           String?    @db.VarChar(1000)
+  location        String?    @db.VarChar(120)
   /// 시작 날짜 (Workspace 시간대)
-  startsOn       DateTime   @map("starts_on") @db.Date
+  startsOn        DateTime   @map("starts_on") @db.Date
   /// 끝 날짜 (여러 날 일정, 같으면 하루)
-  endsOn         DateTime   @map("ends_on") @db.Date
+  endsOn          DateTime   @map("ends_on") @db.Date
   /// 시작·끝 시각 HH:MM (없으면 하루 종일)
-  startTime      String?    @map("start_time") @db.Char(5)
-  endTime        String?    @map("end_time") @db.Char(5)
-  recurrence     Recurrence @default(NONE)
+  startTime       String?    @map("start_time") @db.Char(5)
+  endTime         String?    @map("end_time") @db.Char(5)
+  recurrence      Recurrence @default(NONE)
   /// 반복 종료일 (포함)
-  recurrenceUntil DateTime? @map("recurrence_until") @db.Date
-  createdById    String?    @map("created_by_id") @db.Uuid
-  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  recurrenceUntil DateTime?  @map("recurrence_until") @db.Date
+  createdById     String?    @map("created_by_id") @db.Uuid
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -887,7 +902,9 @@ model CalendarEvent {
   @@map("calendar_events")
 }
 
-/* ───────────────────────── Phase 3: 유지보수 ───────────────────────── */
+/**
+ * ───────────────────────── Phase 3: 유지보수 ─────────────────────────
+ */
 
 enum IntervalUnit {
   DAY
@@ -953,7 +970,9 @@ model MaintenanceHistory {
   @@map("maintenance_histories")
 }
 
-/* ───────────────────────── Phase 3: 구독 ───────────────────────── */
+/**
+ * ───────────────────────── Phase 3: 구독 ─────────────────────────
+ */
 
 enum BillingCycle {
   MONTHLY
@@ -1038,24 +1057,24 @@ enum AutomationStepStatus {
 /// 자동화 규칙 (WHEN–IF–THEN). 정의는 contracts의 automationDefinitionSchema로 검증한 JSON.
 /// 실행은 작성자(owner) 권한으로 하며, 실행 시점마다 작성자의 현재 역할을 다시 확인한다.
 model AutomationRule {
-  id          String                @id @default(uuid()) @db.Uuid
-  workspaceId String                @map("workspace_id") @db.Uuid
-  name        String                @db.VarChar(60)
-  enabled     Boolean               @default(true)
+  id           String                @id @default(uuid()) @db.Uuid
+  workspaceId  String                @map("workspace_id") @db.Uuid
+  name         String                @db.VarChar(60)
+  enabled      Boolean               @default(true)
   /// 트리거 종류 (조회·스케줄 인덱스용으로 정의에서 뽑아 둠)
-  triggerType AutomationTriggerType @map("trigger_type")
+  triggerType  AutomationTriggerType @map("trigger_type")
   /// 이벤트 트리거의 이벤트 종류 (예: food.expiring)
-  triggerEvent String?              @map("trigger_event") @db.VarChar(64)
+  triggerEvent String?               @map("trigger_event") @db.VarChar(64)
   /// 규칙 정의 JSON { version, trigger, condition, actions }
-  definition  Json
+  definition   Json
   /// 스케줄 트리거의 다음 실행 시각 (UTC). 스케줄러가 조건부로 앞당겨 중복 실행을 막는다
-  nextRunAt   DateTime?             @map("next_run_at") @db.Timestamptz(3)
+  nextRunAt    DateTime?             @map("next_run_at") @db.Timestamptz(3)
   /// 이 규칙을 실행할 권한의 주인 (만든 사람). 멤버가 아니거나 MEMBER 미만이면 실행하지 않는다
-  ownerId     String?               @map("owner_id") @db.Uuid
+  ownerId      String?               @map("owner_id") @db.Uuid
   /// 낙관적 잠금 (동시 수정 감지)
-  version     Int                   @default(0)
-  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version      Int                   @default(0)
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   runs      AutomationRun[]
@@ -1161,4 +1180,71 @@ model SchedulerRun {
 
   @@id([job, workspaceId, slot])
   @@map("scheduler_runs")
+}
+
+// ───────────────────────── Phase 5: Shared Life ─────────────────────────
+
+/// Web Push 구독 (브라우저·기기 1개 = 1행). 사용자 단위이며 공간과 무관하다. 발송 실패(404/410)하면 삭제한다
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  /// 브라우저 푸시 서비스 주소 (구독마다 고유)
+  endpoint      String    @unique @db.VarChar(1000)
+  /// 브라우저 공개키 (base64url)
+  p256dh        String    @db.VarChar(200)
+  /// 인증 비밀값 (base64url). 로그·응답에 내보내지 않는다
+  auth          String    @db.VarChar(100)
+  /// 기기 구분용 요약 (예: "Chrome · Android")
+  label         String?   @db.VarChar(80)
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(3)
+  /// 연속 실패 횟수 (5회 이상이면 삭제)
+  failureCount  Int       @default(0) @map("failure_count")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// Life QR: 장소·물건에 붙이는 QR. QR에는 공간·대상 정보 없이 무작위 코드만 들어간다 (주소 /q/{code})
+model QrCode {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  /// 무작위 코드 (base64url 16자, 추측 불가). 열람은 공간 멤버만
+  code        String    @unique @db.VarChar(32)
+  /// 대상 종류: space | item
+  targetType  String    @map("target_type") @db.VarChar(16)
+  targetId    String    @map("target_id") @db.Uuid
+  /// 인쇄할 때 QR 아래에 들어가는 이름 (만들 때 대상 이름으로 채움)
+  label       String    @db.VarChar(60)
+  createdById String?   @map("created_by_id") @db.Uuid
+  /// 폐기 시각. 폐기한 QR은 열리지 않는다 (다시 만들면 새 코드)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace  Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy  User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  accessLogs QrAccessLog[]
+
+  @@index([workspaceId, targetType, targetId])
+  @@map("qr_codes")
+}
+
+/// QR 열람 기록 (누가 언제 스캔했는지). 멤버가 아니어서 거부된 시도도 남긴다 (사용자 id만, IP 저장 안 함)
+model QrAccessLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  qrCodeId    String   @map("qr_code_id") @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  /// opened: 열림, denied: 멤버 아님·권한 없음, revoked: 폐기된 QR
+  result      String   @db.VarChar(16)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  qrCode    QrCode    @relation(fields: [qrCodeId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([qrCodeId, createdAt(sort: Desc)])
+  @@map("qr_access_logs")
 }

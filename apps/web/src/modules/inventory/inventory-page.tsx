@@ -29,6 +29,10 @@ export function InventoryPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const openId = params.get('item');
+  // 장소 QR(Phase 5)로 들어오면 그 장소의 물건만 본다
+  const spaceFilter = params.get('space') ?? undefined;
+  const spaceList = useSpaces(workspace.id, Boolean(spaceFilter));
+  const spaceName = spaceList.data?.find((s) => s.id === spaceFilter)?.name;
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<ItemKind | ''>('');
@@ -42,10 +46,10 @@ export function InventoryPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const filter: ItemFilter = { q: q || undefined, kind: kind || undefined, lowStock: lowStock || undefined };
+  const filter: ItemFilter = { q: q || undefined, kind: kind || undefined, spaceId: spaceFilter, lowStock: lowStock || undefined };
   const query = useItems(workspace.id, filter);
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
-  const filtered = Boolean(q || kind || lowStock);
+  const filtered = Boolean(q || kind || lowStock || spaceFilter);
 
   const openItem = (id: string | null) => {
     const next = new URLSearchParams(params);
@@ -85,6 +89,22 @@ export function InventoryPage() {
             <Switch checked={lowStock} onCheckedChange={setLowStock} label="재고 부족만 보기" />
             재고 부족만
           </label>
+          {spaceFilter && (
+            <Badge tone="accent" className="gap-1">
+              장소: {spaceName ?? '불러오는 중'}
+              <button
+                type="button"
+                aria-label="장소 필터 지우기"
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.delete('space');
+                  router.replace(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false });
+                }}
+              >
+                <X className="size-3" />
+              </button>
+            </Badge>
+          )}
         </div>
       </div>
 

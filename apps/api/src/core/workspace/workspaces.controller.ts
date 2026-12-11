@@ -8,6 +8,8 @@ import {
   InvitationDto,
   InvitationPreviewDto,
   MemberDto,
+  TransferOwnershipInput,
+  transferOwnershipSchema,
   UpdateMemberInput,
   updateMemberSchema,
   UpdateWorkspaceInput,
@@ -75,6 +77,19 @@ export class WorkspacesController {
     @Body(zod(updateMemberSchema)) body: UpdateMemberInput,
   ): Promise<MemberDto[]> {
     return this.workspaces.updateMember(member, userId, body);
+  }
+
+  /** 소유권 이전 (Phase 5): 현재 OWNER가 비밀번호 확인 후 다른 멤버에게. 나는 ADMIN이 된다 */
+  @Post(':workspaceId/ownership')
+  @HttpCode(200)
+  @UseGuards(WorkspaceGuard)
+  @RequireRole('OWNER')
+  @ApiZodBody(transferOwnershipSchema)
+  transferOwnership(
+    @CurrentMember() member: WorkspaceMemberContext,
+    @Body(zod(transferOwnershipSchema)) body: TransferOwnershipInput,
+  ): Promise<MemberDto[]> {
+    return this.workspaces.transferOwnership(member, body);
   }
 
   /** 멤버 제거(ADMIN 이상) 또는 본인 탈퇴(모든 역할) — 세부 규칙은 서비스에서 검증 */

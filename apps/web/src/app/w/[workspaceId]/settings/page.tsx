@@ -33,6 +33,7 @@ import {
   useUpdateWorkspace,
 } from '@/lib/queries';
 import { formatDateTime, timezones } from '@/lib/utils';
+import { useTransferOwnership } from '@/lib/shared-queries';
 
 const errMsg = (e: unknown, fallback: string) => (isApiError(e) ? e.message : fallback);
 
@@ -276,6 +277,79 @@ function InvitationsSection() {
   );
 }
 
+/** 소유권 이전 (Phase 5): 소유자만, 비밀번호 확인. 넘기면 나는 관리자가 된다 */
+function OwnershipSection() {
+  const { workspace, me } = useWorkspaceContext();
+  const members = useMembers(workspace.id);
+  const transfer = useTransferOwnership(workspace.id);
+  const [target, setTarget] = useState('');
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  if (workspace.type === 'PERSONAL' || workspace.myRole !== 'OWNER') return null;
+  const candidates = (members.data ?? []).filter((m) => m.userId !== me.id);
+  const targetName = candidates.find((m) => m.userId === target)?.displayName ?? '';
+
+  return (
+    <Section title="소유권 넘기기" description="다른 멤버를 이 공간의 소유자로 정합니다. 넘기면 나는 관리자가 되고, 공간 삭제·소유권 이전은 새 소유자만 할 수 있습니다.">
+      {candidates.length === 0 ? (
+        <p className="text-[13px] text-fg-muted">넘길 수 있는 다른 멤버가 없습니다. 먼저 초대하세요.</p>
+      ) : (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Select value={target} onChange={(e) => setTarget(e.target.value)} className="sm:w-64" aria-label="새 소유자">
+            <option value="">새 소유자 고르기</option>
+            {candidates.map((m) => (
+              <option key={m.userId} value={m.userId}>
+                {m.displayName} ({ROLE_LABEL[m.role]})
+              </option>
+            ))}
+          </Select>
+          <Button variant="secondary" disabled={!target} onClick={() => { setPassword(''); setError(null); setOpen(true); }}>
+            소유권 넘기기
+          </Button>
+        </div>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          title={`${targetName}님에게 소유권을 넘길까요?`}
+          description="넘긴 뒤에는 되돌릴 수 없고, 새 소유자만 다시 넘길 수 있습니다. 본인 확인을 위해 비밀번호를 입력하세요."
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setOpen(false)}>
+                취소
+              </Button>
+              <Button
+                variant="danger"
+                loading={transfer.isPending}
+                disabled={!password}
+                onClick={() =>
+                  transfer.mutate(
+                    { userId: target, password },
+                    {
+                      onSuccess: () => {
+                        setOpen(false);
+                        setTarget('');
+                        toast.success(`${targetName}님이 이제 소유자입니다`);
+                      },
+                      onError: (err) => setError(errMsg(err, '넘기지 못했습니다')),
+                    },
+                  )
+                }
+              >
+                넘기기
+              </Button>
+            </>
+          }
+        >
+          <Field label="비밀번호" error={error ?? undefined}>
+            {(p) => <Input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+          </Field>
+        </DialogContent>
+      </Dialog>
+    </Section>
+  );
+}
+
 function DangerSection() {
   const { workspace, me } = useWorkspaceContext();
   const router = useRouter();
@@ -329,6 +403,7 @@ export default function WorkspaceSettingsPage() {
       <GeneralSection />
       <MembersSection />
       <InvitationsSection />
+      <OwnershipSection />
       <DangerSection />
     </div>
   );

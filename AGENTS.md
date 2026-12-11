@@ -78,7 +78,7 @@
 | auth | `apps/api/src/core/auth` | users, sessions |
 | workspace | `apps/api/src/core/workspace` | workspaces, workspace_members, workspace_invitations |
 | permissions | `apps/api/src/core/permissions` | (데이터 없음, 권한 규칙) |
-| module-registry | `apps/api/src/core/module-registry` | modules, workspace_modules |
+| module-registry | `apps/api/src/core/module-registry` | modules, workspace_modules (활성화·공개 범위 `min_role`) |
 | audit | `apps/api/src/core/audit` | audit_logs |
 | dashboard | `apps/api/src/modules/dashboard` | dashboards, dashboard_widgets |
 | finance | `apps/api/src/modules/finance` | financial_accounts, transaction_categories, transactions, budgets, capture_enrollments, capture_devices, payment_captures, merchant_categories |
@@ -95,6 +95,10 @@
 | subscription | `apps/api/src/modules/subscription` | subscriptions, subscription_payments |
 | automation | `apps/api/src/modules/automation` | automation_rules, automation_runs, automation_run_steps |
 | notifications | `apps/api/src/core/notifications` | notifications |
+| push | `apps/api/src/core/push` | push_subscriptions (Web Push 발송은 `notification.created` Consumer) |
+| live | `apps/api/src/core/live` | (데이터 없음, DB 트리거 LISTEN → SSE 실시간 신호) |
+| family | `apps/api/src/modules/family` | (데이터 없음, 할 일 분담은 `TasksService.loadByAssignee`) |
+| qr | `apps/api/src/modules/qr` | qr_codes, qr_access_logs |
 | scheduler | `apps/api/src/core/scheduler` | scheduler_runs (일일 작업은 각 모듈이 등록) |
 
 다른 모듈 데이터가 필요하면 그 모듈 서비스의 공개 메서드(`tx`를 받는)를 호출한다. 예: 장보기 구매 → `InventoryService.applyMovement`,

@@ -64,6 +64,14 @@ import { SubscriptionController } from './modules/subscription/subscription.cont
 import { SubscriptionService } from './modules/subscription/subscription.service';
 import { TasksController } from './modules/tasks/tasks.controller';
 import { TasksService } from './modules/tasks/tasks.service';
+import { FamilyController } from './modules/family/family.controller';
+import { FamilyService } from './modules/family/family.service';
+import { QrController, QrOpenController } from './modules/qr/qr.controller';
+import { QrService } from './modules/qr/qr.service';
+import { PushController } from './core/push/push.controller';
+import { PushService } from './core/push/push.service';
+import { LiveController } from './core/live/live.controller';
+import { LiveService } from './core/live/live.service';
 
 /**
  * Phase 1: core 시스템 + dashboard 모듈. Phase 2: finance, space, inventory, food, shopping, files.
@@ -123,6 +131,11 @@ import { TasksService } from './modules/tasks/tasks.service';
     CalendarController,
     MaintenanceController,
     SubscriptionController,
+    FamilyController,
+    QrController,
+    QrOpenController,
+    PushController,
+    LiveController,
     GraphController,
     NotificationsController,
     AutomationController,
@@ -156,6 +169,10 @@ import { TasksService } from './modules/tasks/tasks.service';
     OutboxProcessor,
     LinksService,
     TasksService,
+    FamilyService,
+    QrService,
+    PushService,
+    LiveService,
     MaintenanceService,
     SubscriptionService,
     CalendarService,

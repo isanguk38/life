@@ -91,7 +91,11 @@ React Flow 노드 편집기 대신 **WHEN → IF → THEN 단계형 폼**으로 
 - 템플릿 갤러리 7종: 재고 부족 → 장보기, 소비기한 3일 전 알림, 구독 결제 하루 전 알림, 유지보수 당일 → 할 일, 큰 지출 알림, 식비 3만 원 이상 알림(Phase 4.5 자동 분류와 함께), 매주 토요일 청소 할 일.
 - 편집기는 평평한 all/any 조건만 만든다. API로 만든 여러 단계 조건은 그대로 보존하고 "지우고 새로 만들기"만 제공한다.
 
+## 5.1 Phase 5 연결
+
+- `notification.create` 액션으로 만든 알림은 `notification.created` 이벤트로 **휴대폰 알림(Web Push)**까지 간다 (SHARED_LIFE §5). 벨은 실시간 신호로 바로 갱신된다.
+- 규칙을 저장하는 사람이 트리거·액션 모듈을 볼 수 없으면(공개 범위) 403 `MODULE_RESTRICTED`.
+
 ## 6. 예정
 
-- 휴대폰 푸시(Web Push)는 Phase 5에서 push_subscriptions와 함께 구현한다. 지금은 앱 안 알림(벨, 30초마다 확인)만 있다.
 - 알림 받기 설정(notification_preferences), 액션 추가(일정 만들기, 재고 조정, 지출 기록), 여러 단계 조건 편집 UI.

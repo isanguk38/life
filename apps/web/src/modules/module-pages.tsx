@@ -12,6 +12,8 @@ import { ShoppingPage } from './shopping/shopping-page';
 import { SpacePage } from './space/space-page';
 import { SubscriptionPage } from './subscription/subscription-page';
 import { TasksPage } from './tasks/tasks-page';
+import { FamilyPage } from './family/family-page';
+import { QrPage } from './qr/qr-page';
 
 /** 구현된(available) 모듈의 실제 화면. 새 모듈은 docs/MODULE_SYSTEM.md §5 절차에 따라 여기에 추가한다 */
 export const MODULE_PAGES: Partial<Record<ModuleKey, ComponentType>> = {
@@ -25,4 +27,6 @@ export const MODULE_PAGES: Partial<Record<ModuleKey, ComponentType>> = {
   tasks: TasksPage,
   maintenance: MaintenancePage,
   automation: AutomationPage,
+  family: FamilyPage,
+  qr: QrPage,
 };

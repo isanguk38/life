@@ -121,15 +121,15 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
     events: [], automationActions: ['notification.create'],
   }),
   m({
-    key: 'family', name: '가족', description: '가족·동거인과 함께 쓰는 공간과 집안일 분담',
-    icon: 'users', category: 'people', status: 'planned', phase: 5, isCore: false, dependencies: [], navOrder: 40,
-    plannedFeatures: ['집안일 담당자 지정', '공동 생활비 정산', '실시간 동기화', '소유권 이전'],
+    key: 'family', name: '가족', description: '멤버별 집안일 분담 현황, 역할·공개 범위·소유권 관리 안내',
+    icon: 'users', category: 'people', status: 'available', phase: 5, isCore: false, dependencies: ['tasks'], navOrder: 40,
+    plannedFeatures: ['공동 생활비 정산'],
     events: [], automationActions: [],
   }),
   m({
     key: 'qr', name: 'Life QR', description: '물건·수납함·가전에 QR을 붙여 바로 확인',
-    icon: 'qr-code', category: 'home', status: 'planned', phase: 5, isCore: false, dependencies: ['inventory'], navOrder: 24,
-    plannedFeatures: ['QR 생성·인쇄', '카메라 스캔', '권한 검증된 접근', '만료형 공개 공유'],
+    icon: 'qr-code', category: 'home', status: 'available', phase: 5, isCore: false, dependencies: ['inventory'], navOrder: 24,
+    plannedFeatures: ['만료형 공개 공유 (멤버 아닌 사람에게 보여 주기)'],
     events: [], automationActions: [],
   }),
   m({

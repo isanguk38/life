@@ -35,6 +35,8 @@ export interface DomainEventPayloads {
   'maintenance.due': { ruleId: string; name: string; dueOn: string; daysLeft: number };
   /** 스케줄러 일일 작업: 7일 이내 결제 예정 구독 */
   'subscription.payment_due': { subscriptionId: string; name: string; amount: number; dueOn: string; daysLeft: number };
+  /** 앱 안 알림 생성 (Phase 5) → 휴대폰 푸시 전송 Consumer. 같은 dedupeKey로 만든 사용자별 알림 */
+  'notification.created': { dedupeKey: string; userIds: string[] };
 }
 
 export type DomainEventType = keyof DomainEventPayloads;

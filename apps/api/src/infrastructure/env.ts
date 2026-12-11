@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** .env에 `KEY=`처럼 비워 둔 값은 설정하지 않은 것으로 본다 */
+const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
+
 /** 환경변수 스키마. 누락·형식 오류 시 서버가 시작되지 않는다. */
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -30,6 +33,14 @@ const envSchema = z.object({
   WORKER_POLL_MS: z.coerce.number().int().min(100).default(1000),
   /** 스케줄러(일일 작업·정해진 시간 규칙) 확인 간격 (밀리초) */
   SCHEDULER_POLL_MS: z.coerce.number().int().min(1000).default(30000),
+  /**
+   * Web Push VAPID 키 (Phase 5). 둘 다 없으면 휴대폰 알림이 꺼진다. 만들기: npx web-push generate-vapid-keys
+   * 키를 바꾸면 기존 구독은 모두 다시 켜야 한다.
+   */
+  VAPID_PUBLIC_KEY: z.preprocess(emptyToUndefined, z.string().min(40).optional()),
+  VAPID_PRIVATE_KEY: z.preprocess(emptyToUndefined, z.string().min(20).optional()),
+  /** 푸시 서비스가 문제 시 연락할 주소 (mailto: 또는 https:) */
+  VAPID_SUBJECT: z.string().regex(/^(mailto:|https:\/\/)/).default('mailto:admin@localhost'),
 });
 
 export type Env = z.infer<typeof envSchema>;
