@@ -28,7 +28,7 @@ pnpm dev                 # web http://localhost:3000, API http://localhost:4000
 
 ```powershell
 pnpm typecheck
-pnpm test          # contracts + API 단위 테스트
+pnpm test          # contracts + categorizer + API 단위 테스트
 pnpm test:e2e      # API 통합 테스트 (실제 lifeos_test DB, 동시성·권한 포함)
 pnpm test:browser  # Playwright PC·모바일 (pnpm dev 실행 중이어야 함)
 ```
@@ -43,3 +43,5 @@ docker compose --profile app up -d --build   # http://localhost:8080 (Nginx → 
 ```
 
 Docker 스택은 Compose의 postgres(개발 DB)를 그대로 사용한다. `pnpm dev`와 동시에 띄울 필요는 없다.
+
+클라우드 배포(Render, `main` 푸시 시 자동 배포): [`render.yaml`](render.yaml), 절차는 [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md).
