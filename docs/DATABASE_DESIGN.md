@@ -121,10 +121,23 @@ CHECK 제약: 유지보수 주기 1~365, 비용·구독 금액 > 0, 결제일 1~
 - **구독 결제**: Consumer가 거래의 현재 상태를 읽어 연결·갱신·해제 (이벤트 순서 무관). 결제일은 저장하지 않고 규칙으로 계산.
 - 의도적으로 만들지 않은 테이블: recurrence_rules(열거형으로 충분), task_histories(감사 로그로 대체), idempotency_keys(조건부 갱신·unique로 해결).
 
-## 6. 이후 Phase 테이블 (예정)
+## 6. Phase 4 테이블 (구현됨)
+
+| 테이블 | 소유 | 핵심 |
+| --- | --- | --- |
+| automation_rules | automation | 이름 공간별 unique, `definition` JSON(규칙 DSL v1, 저장 시 검증), `trigger_type`·`trigger_event`(이벤트 규칙 찾기용 인덱스), `next_run_at`(정해진 시간 규칙만), `owner_id`(실행 권한), `version`(낙관적 잠금) |
+| automation_runs | automation | `(rule_id, trigger_key)` unique로 같은 트리거 1회. 규칙 이름·트리거 값(`context`) 스냅숏, 상태·건너뛴 이유·시도 횟수·다음 시도 시각·잠금 시각 |
+| automation_run_steps | automation | `(run_id, position)` unique, 채워진 액션 파라미터, 단계 상태·결과·오류 |
+| notifications | notifications (core) | `(user_id, dedupe_key)` unique로 재시도해도 알림 1개. 읽은 시각, 이동 링크 |
+| scheduler_runs | scheduler (core) | PK `(job, workspace_id, slot)`: 일일 작업을 공간마다 하루 한 번만 |
+
+- CHECK: 이벤트 규칙 ⇔ trigger_event 있음, next_run_at은 정해진 시간 규칙만, attempts ≥ 0, SKIPPED ⇔ skip_reason 있음, position ≥ 0.
+- 규칙 삭제 시 실행 이력도 함께 지운다 (cascade). 사용자 탈퇴 시 그 사람의 알림은 지우고, 규칙 owner는 그대로 두어 실행 시 `owner_forbidden`으로 건너뛴다.
+- 만들지 않은 테이블: notification_preferences (알림 받기 설정, 예정), push_subscriptions (Phase 5).
+
+## 7. 이후 Phase 테이블 (예정)
 
 | Phase | 테이블 |
 | --- | --- |
-| 4 | automation_rules, automation_runs, automation_run_steps, notifications, notification_preferences |
 | 5 | qr_codes, qr_access_logs, push_subscriptions |
 | 6 | health_records, workout_records, vehicles, vehicle_maintenances, documents, document_versions, space_layouts, custom_module_definitions |

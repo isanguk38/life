@@ -63,13 +63,13 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
     key: 'finance', name: '재정', description: '수입·지출, 예산, 금융 계정과 공동 생활비',
     icon: 'wallet', category: 'life', status: 'available', phase: 2, isCore: false, dependencies: [], navOrder: 10,
     plannedFeatures: ['공동 생활비 정산 (Phase 5)', '예산 초과 알림 (Phase 4)', '다중 통화', '기간별 상세 분석 차트'],
-    events: ['transaction.created', 'transaction.updated', 'transaction.deleted', 'budget.exceeded'], automationActions: ['finance.create_transaction'],
+    events: ['transaction.created', 'transaction.updated', 'transaction.deleted'], automationActions: [],
   }),
   m({
     key: 'subscription', name: '구독', description: '정기결제와 고정 지출의 결제 주기 관리',
     icon: 'repeat', category: 'life', status: 'available', phase: 3, isCore: false, dependencies: ['finance'], navOrder: 11,
     plannedFeatures: ['결제 예정 알림 (Phase 4)', '결제일에 지출 자동 기록 (Phase 4)', '해지 추천'],
-    events: ['subscription.deleted'], automationActions: [],
+    events: ['subscription.payment_due', 'subscription.deleted'], automationActions: [],
   }),
   m({
     key: 'space', name: '우리 집', description: '집 > 방 > 수납장 > 서랍 계층으로 실제 공간을 구성',
@@ -82,7 +82,7 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
     icon: 'package', category: 'home', status: 'available', phase: 2, isCore: false, dependencies: [], navOrder: 21,
     plannedFeatures: ['보증 만료 알림 (Phase 4)', '재고 부족 시 장보기 자동 추가 (Phase 4)', '바코드 스캔 (Phase 5)'],
     events: ['item.created', 'item.updated', 'item.deleted', 'inventory.changed', 'inventory.depleted'],
-    automationActions: ['inventory.adjust'],
+    automationActions: [],
   }),
   m({
     key: 'food', name: '냉장고', description: '식재료 구매 단위별 소비기한과 보관 상태',
@@ -100,7 +100,7 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
     key: 'calendar', name: '일정', description: '개인·공유 일정과 생활 모듈이 만든 일정',
     icon: 'calendar', category: 'life', status: 'available', phase: 3, isCore: false, dependencies: [], navOrder: 30,
     plannedFeatures: ['주 보기', '참석자·개인 일정 공개 범위 (Phase 5)', '충돌 확인', '외부 캘린더 연동 (Phase 7)'],
-    events: ['calendar_event.deleted'], automationActions: ['calendar.create_event'],
+    events: ['calendar_event.deleted'], automationActions: [],
   }),
   m({
     key: 'tasks', name: '할 일', description: '할 일, 반복 할 일, 습관과 목표',
@@ -112,12 +112,12 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
     key: 'maintenance', name: '유지보수', description: '필터 교체, 청소 등 반복 관리 주기',
     icon: 'wrench', category: 'home', status: 'available', phase: 3, isCore: false, dependencies: ['calendar'], navOrder: 32,
     plannedFeatures: ['예정일 알림 (Phase 4)', '물건·장소별 관리 묶음'],
-    events: ['maintenance.completed', 'maintenance_rule.deleted'], automationActions: [],
+    events: ['maintenance.completed', 'maintenance.due', 'maintenance_rule.deleted'], automationActions: [],
   }),
   m({
     key: 'automation', name: '자동화', description: 'WHEN–IF–THEN 생활 규칙으로 반복 작업 자동 처리',
-    icon: 'workflow', category: 'system', status: 'planned', phase: 4, isCore: false, dependencies: [], navOrder: 90,
-    plannedFeatures: ['규칙 편집기', '이벤트·스케줄 트리거', 'Dry Run', '실행 이력·재시도', '규칙 템플릿'],
+    icon: 'workflow', category: 'system', status: 'available', phase: 4, isCore: false, dependencies: [], navOrder: 90,
+    plannedFeatures: ['휴대폰 푸시 알림 (Phase 5)', '알림 받기 설정', '조건 여러 단계 묶기 편집'],
     events: [], automationActions: ['notification.create'],
   }),
   m({

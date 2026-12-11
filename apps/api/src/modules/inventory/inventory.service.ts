@@ -171,26 +171,28 @@ export class InventoryService {
   async applyMovement(tx: Tx, input: MovementInput): Promise<number> {
     if (input.delta === 0) throw new AppError('VALIDATION_FAILED', 400, '변동량은 0이 될 수 없습니다');
     let quantityAfter: number;
+    let item: { name: string; minQuantity: number | null };
     try {
       const updated =
         input.delta < 0
           ? await tx.item.update({
               where: { id: input.itemId, workspaceId: input.workspaceId, quantity: { gte: -input.delta } },
               data: { quantity: { decrement: -input.delta } },
-              select: { quantity: true },
+              select: { quantity: true, name: true, minQuantity: true },
             })
           : await tx.item.update({
               where: { id: input.itemId, workspaceId: input.workspaceId },
               data: { quantity: { increment: input.delta } },
-              select: { quantity: true },
+              select: { quantity: true, name: true, minQuantity: true },
             });
       quantityAfter = updated.quantity;
+      item = updated;
     } catch (error) {
       if (!isRecordNotFound(error)) throw error;
-      const item = await tx.item.findFirst({ where: { id: input.itemId, workspaceId: input.workspaceId }, select: { quantity: true, unit: true } });
-      if (!item) throw Errors.notFound('물건');
-      throw new AppError('INVENTORY_INSUFFICIENT', 409, `재고가 부족합니다 (현재 ${item.quantity}${item.unit})`, {
-        available: item.quantity,
+      const current = await tx.item.findFirst({ where: { id: input.itemId, workspaceId: input.workspaceId }, select: { quantity: true, unit: true } });
+      if (!current) throw Errors.notFound('물건');
+      throw new AppError('INVENTORY_INSUFFICIENT', 409, `재고가 부족합니다 (현재 ${current.quantity}${current.unit})`, {
+        available: current.quantity,
         requested: -input.delta,
       });
     }
@@ -207,6 +209,25 @@ export class InventoryService {
         actorId: input.actorId,
       },
     });
+    const min = item.minQuantity;
+    const before = quantityAfter - input.delta;
+    await this.events.publish(
+      tx,
+      input.workspaceId,
+      'inventory.changed',
+      { type: 'item', id: input.itemId },
+      {
+        itemId: input.itemId,
+        itemName: item.name,
+        delta: input.delta,
+        quantityAfter,
+        minQuantity: min,
+        reason: input.reason,
+        belowMin: min !== null && quantityAfter <= min,
+        crossedBelowMin: min !== null && quantityAfter <= min && before > min,
+      },
+      { actor: input.actorId ? { type: 'user', id: input.actorId } : { type: 'system', id: null } },
+    );
     return quantityAfter;
   }
 

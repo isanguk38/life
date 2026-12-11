@@ -23,14 +23,17 @@ Life OS는 **Modular Monolith**로 시작한다. 하나의 NestJS 프로세스 �
 │          permissions, module-       │
 │          registry, audit, health    │
 │  modules/ dashboard (+Phase2~)      │
-│  core/events: Outbox 워커 (P3, 폴링)│
-└───────┬───────────────────┬─────────┘
-        ▼                   ▼ (Phase 4~ 예정)
-┌──────────────┐     ┌──────────────┐   ┌──────────────┐
-│ PostgreSQL   │     │ Redis/BullMQ │   │ S3 Storage   │
-│ (Prisma,     │     │ (스케줄러·   │   │ RustFS (P2~) │
-│  Outbox)     │     │  알림 큐)    │   │              │
-└──────────────┘     └──────────────┘   └──────────────┘
+│  core/events·scheduler, automation  │
+└───────┬─────────────────────────────┘
+        │      ┌─────────────────────────────┐
+        │      │ Worker (dist/worker.js, P4) │
+        │      │ Outbox · 자동화 · 스케줄러  │
+        │      └──────────────┬──────────────┘
+        ▼                     ▼
+┌──────────────────────────────┐   ┌──────────────┐
+│ PostgreSQL (Prisma, Outbox,  │   │ S3 Storage   │
+│ 작업 큐 = 폴링·SKIP LOCKED)  │   │ RustFS (P2~) │
+└──────────────────────────────┘   └──────────────┘
 ```
 
 ## 2. 기술 스택 (검증된 버전, 2026-12)
@@ -130,6 +133,6 @@ Request
 
 | 후보 | 분리 시점 | 방법 |
 | --- | --- | --- |
-| Worker (Outbox 릴레이, 자동화, 알림) | Phase 3: API 프로세스 안 폴링(`OUTBOX_WORKER=inline`) / Phase 4: 분리 | 같은 코드베이스의 별도 엔트리포인트. API는 `OUTBOX_WORKER=off`로 두고 워커만 처리 (SKIP LOCKED라 동시 실행 안전) |
+| Worker (Outbox 릴레이, 자동화, 스케줄러) | Phase 4 (구현) | 같은 코드베이스의 별도 엔트리포인트 `apps/api/src/worker.ts`(HTTP 없음). `BACKGROUND_WORKER=inline`이면 API 프로세스 안에서도 돈다(개발 기본). Compose는 API를 `off`, `worker` 서비스가 처리. 폴링 간격 `WORKER_POLL_MS`, `SCHEDULER_POLL_MS`. SKIP LOCKED·unique 키라 여러 개 동시 실행 안전 |
 | 검색 | 데이터·한국어 품질 요구 증가 시 | PostgreSQL FTS → 외부 엔진 |
 | 파일 | Phase 2 (구현) | S3 호환 스토리지(로컬 RustFS). 업로드·다운로드 모두 API 경유(멤버십 매 요청 확인), 공개·서명 URL 없음. 대용량·외부 공유가 필요해지면 짧은 만료 서명 URL 도입 |

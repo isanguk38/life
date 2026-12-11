@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { DomainEventPayloads, DomainEventType } from '@life-os/contracts';
 import type { Prisma } from '@life-os/database';
-import type { Tx } from '../../infrastructure/prisma.service';
+import type { PrismaService, Tx } from '../../infrastructure/prisma.service';
 
 export interface EventActor {
   type: 'user' | 'automation' | 'system';
@@ -61,5 +61,35 @@ export class EventsService {
       },
     });
     return id;
+  }
+
+  /**
+   * 이 이벤트가 몇 단계의 이벤트 연쇄 끝에 생겼는지 (사용자 행동 = 0). max를 넘으면 더 세지 않는다.
+   * 자동화가 자기가 만든 이벤트로 계속 다시 도는 것을 막는 데 쓴다.
+   */
+  async causationDepth(db: Tx | PrismaService, causationId: string | null, max: number): Promise<number> {
+    let depth = 0;
+    let cause = causationId;
+    while (cause && depth <= max) {
+      depth++;
+      const parent = await db.outboxEvent.findUnique({ where: { id: cause }, select: { causationId: true } });
+      cause = parent?.causationId ?? null;
+    }
+    return depth;
+  }
+
+  /** Dry Run용: 이 Workspace의 이벤트 payload (eventId가 있으면 그것, 없으면 같은 종류의 최근 이벤트) */
+  async findPayload(
+    db: Tx | PrismaService,
+    workspaceId: string,
+    type: string,
+    eventId?: string,
+  ): Promise<{ id: string; payload: Record<string, unknown> } | null> {
+    const row = await db.outboxEvent.findFirst({
+      where: { workspaceId, type, ...(eventId ? { id: eventId } : {}) },
+      orderBy: { occurredAt: 'desc' },
+      select: { id: true, payload: true },
+    });
+    return row ? { id: row.id, payload: (row.payload ?? {}) as Record<string, unknown> } : null;
   }
 }

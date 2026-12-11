@@ -21,6 +21,20 @@ import { AuditService } from '../../core/audit/audit.service';
 import { EventsService } from '../../core/events/events.service';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
+import type { DomainEvent } from '../../core/events/events.service';
+
+/** 자동화 액션으로 할 일 만들기 (automation 모듈 전용) */
+export interface AutomationTaskInput {
+  workspaceId: string;
+  title: string;
+  dueOn: string | null;
+  priority: 'LOW' | 'NORMAL' | 'HIGH';
+  assigneeId: string | null;
+  /** 규칙 실행 권한의 주인 (만든 사람으로 기록) */
+  ownerId: string | null;
+  ruleName: string;
+  causedBy?: Pick<DomainEvent, 'id' | 'correlationId'>;
+}
 
 /**
  * 할 일 (tasks 테이블 소유).
@@ -112,6 +126,38 @@ export class TasksService {
     });
   }
 
+  /**
+   * 자동화가 할 일을 만든다 (호출자 트랜잭션 안). 담당자는 실행 전에 멤버임을 확인한 사용자만 넘어온다.
+   * 이벤트는 actor=automation + causedBy로 기록해 자동화 연쇄 깊이·순환을 추적할 수 있게 한다.
+   */
+  async createFromAutomation(tx: Tx, input: AutomationTaskInput): Promise<string> {
+    if (input.assigneeId) await assertWorkspaceMember(tx, input.workspaceId, input.assigneeId);
+    const created = await tx.task.create({
+      data: {
+        workspaceId: input.workspaceId,
+        title: input.title,
+        dueOn: input.dueOn ? toDbDate(input.dueOn) : null,
+        priority: input.priority,
+        assigneeId: input.assigneeId,
+        recurrence: 'NONE',
+        createdById: input.ownerId,
+      },
+    });
+    await this.audit.record(tx, {
+      action: AuditActions.TASK_CREATED,
+      workspaceId: input.workspaceId,
+      actorId: null,
+      entityType: 'task',
+      entityId: created.id,
+      metadata: { name: created.title, automatic: true, rule: input.ruleName },
+    });
+    await this.events.publish(tx, input.workspaceId, 'task.created', { type: 'task', id: created.id }, { taskId: created.id, title: created.title }, {
+      actor: { type: 'automation', id: null },
+      causedBy: input.causedBy,
+    });
+    return created.id;
+  }
+
   async update(member: WorkspaceMemberContext, id: string, input: z.output<typeof updateTaskSchema>): Promise<TaskDto> {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.task.findFirst({ where: { id, workspaceId: member.workspaceId } });
@@ -178,7 +224,7 @@ export class TasksService {
         entityId: id,
         metadata: { name: existing.title },
       });
-      await this.events.publish(tx, member.workspaceId, 'task.completed', { type: 'task', id }, { taskId: id, nextTaskId: next?.id ?? null }, {
+      await this.events.publish(tx, member.workspaceId, 'task.completed', { type: 'task', id }, { taskId: id, title: existing.title, nextTaskId: next?.id ?? null }, {
         actor: { type: 'user', id: member.userId },
       });
       return { task: await this.toDto(tx, task), next: next ? await this.toDto(tx, next) : null, alreadyDone: false };

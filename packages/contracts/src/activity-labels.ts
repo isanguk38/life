@@ -59,6 +59,11 @@ export const AuditActions = {
   SUBSCRIPTION_PAID: 'subscription.paid',
   LINK_CREATED: 'graph.link_created',
   LINK_DELETED: 'graph.link_deleted',
+  AUTOMATION_CREATED: 'automation.created',
+  AUTOMATION_UPDATED: 'automation.updated',
+  AUTOMATION_DELETED: 'automation.deleted',
+  AUTOMATION_RUN_RETRIED: 'automation.run_retried',
+  AUTOMATION_RUN_MANUAL: 'automation.run_manual',
 } as const;
 
 export type AuditAction = (typeof AuditActions)[keyof typeof AuditActions];
@@ -114,4 +119,9 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'subscription.paid': '구독 결제를 연결했습니다',
   'graph.link_created': '항목을 서로 연결했습니다',
   'graph.link_deleted': '항목 연결을 해제했습니다',
+  'automation.created': '자동화 규칙을 만들었습니다',
+  'automation.updated': '자동화 규칙을 수정했습니다',
+  'automation.deleted': '자동화 규칙을 삭제했습니다',
+  'automation.run_retried': '자동화 실행을 다시 시도했습니다',
+  'automation.run_manual': '자동화를 직접 실행했습니다',
 };

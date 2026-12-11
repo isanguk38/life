@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ListChecks, Repeat, Wrench } from 'lucide-react';
+import { CalendarDays, ListChecks, Repeat, Workflow, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { addDays, type WidgetType } from '@life-os/contracts';
 import { dueLabel, Money, shortDate, useWorkspaceToday } from '@/components/life/shared';
@@ -10,6 +10,8 @@ import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useAgenda, useMaintenance, useSubscriptionSummary, useTasks } from '@/lib/connected-queries';
 import { AgendaList } from '@/modules/calendar/calendar-page';
 import { TaskList } from '@/modules/tasks/tasks-page';
+import { useAutomationRuns } from '@/lib/automation-queries';
+import { RunRows } from '@/modules/automation/automation-page';
 
 /** Phase 3 대시보드 위젯: 오늘의 일정, 오늘의 할 일, 예정된 정기결제, 유지보수 예정 */
 
@@ -130,9 +132,31 @@ function MaintenanceUpcomingWidget() {
   );
 }
 
+/** Phase 4: 최근 자동화 실행 (실패는 목록 위에 개수 표시) */
+function AutomationRunsWidget() {
+  const { workspace, base } = useWorkspaceContext();
+  const { data, isLoading, error, refetch } = useAutomationRuns(workspace.id, { limit: 20 });
+  const fmt = new Intl.DateTimeFormat('ko-KR', { timeZone: workspace.timezone, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  if (isLoading) return <Loading />;
+  if (error) return <ErrorState message={error.message} onRetry={() => void refetch()} className="py-4" />;
+  const failed = (data ?? []).filter((r) => r.status === 'FAILED').length;
+  return (
+    <div className="flex h-full flex-col gap-2">
+      {failed > 0 && <Badge tone="danger" className="w-fit">최근 실패 {failed}건</Badge>}
+      {!data?.length ? (
+        <EmptyState icon={Workflow} title="아직 실행된 자동화가 없습니다" className="flex-1 py-2" />
+      ) : (
+        <RunRows runs={data.slice(0, 5)} dt={(iso) => fmt.format(new Date(iso))} compact />
+      )}
+      <MoreLink href={`${base}/m/automation`} label="자동화 열기" />
+    </div>
+  );
+}
+
 export const CONNECTED_WIDGET_COMPONENTS: Partial<Record<WidgetType, () => React.ReactElement>> = {
   'calendar.today': CalendarTodayWidget,
   'tasks.today': TasksTodayWidget,
   'subscription.upcoming': SubscriptionUpcomingWidget,
   'maintenance.upcoming': MaintenanceUpcomingWidget,
+  'automation.runs': AutomationRunsWidget,
 };

@@ -2,6 +2,7 @@
 
 import type { ComponentType } from 'react';
 import type { ModuleKey } from '@life-os/contracts';
+import { AutomationPage } from './automation/automation-page';
 import { CalendarPage } from './calendar/calendar-page';
 import { FinancePage } from './finance/finance-page';
 import { FoodPage } from './food/food-page';
@@ -23,4 +24,5 @@ export const MODULE_PAGES: Partial<Record<ModuleKey, ComponentType>> = {
   calendar: CalendarPage,
   tasks: TasksPage,
   maintenance: MaintenancePage,
+  automation: AutomationPage,
 };

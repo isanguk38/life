@@ -1,7 +1,7 @@
 import type { EntityType } from './connected';
 
 /**
- * Phase 3 도메인 이벤트 카탈로그 (docs/EVENT_SPEC.md). Outbox에 같은 트랜잭션으로 기록되고 워커가 Consumer에 전달한다.
+ * 도메인 이벤트 카탈로그 (Phase 3~4) (docs/EVENT_SPEC.md). Outbox에 같은 트랜잭션으로 기록되고 워커가 Consumer에 전달한다.
  * payload는 이벤트 종류별로 고정한다. 하위 호환이 깨지면 schemaVersion을 올린다.
  */
 export interface DomainEventPayloads {
@@ -12,12 +12,29 @@ export interface DomainEventPayloads {
   'space.deleted': { spaceId: string };
   'shopping.purchased': { shoppingItemId: string; transactionId: string | null; amount: number | null };
   'task.created': { taskId: string; title: string };
-  'task.completed': { taskId: string; nextTaskId: string | null };
+  'task.completed': { taskId: string; title: string; nextTaskId: string | null };
   'task.deleted': { taskId: string };
   'calendar_event.deleted': { eventId: string };
-  'maintenance.completed': { ruleId: string; historyId: string; doneOn: string; nextDueOn: string; transactionId: string | null };
+  'maintenance.completed': { ruleId: string; name: string; historyId: string; doneOn: string; nextDueOn: string; cost: number | null; transactionId: string | null };
   'maintenance_rule.deleted': { ruleId: string };
   'subscription.deleted': { subscriptionId: string };
+  /** 재고 수량 변동 (Phase 4). belowMin: 변동 후 최소 수량 이하, crossedBelowMin: 이번 변동으로 처음 최소 수량 이하가 됨 */
+  'inventory.changed': {
+    itemId: string;
+    itemName: string;
+    delta: number;
+    quantityAfter: number;
+    minQuantity: number | null;
+    reason: string;
+    belowMin: boolean;
+    crossedBelowMin: boolean;
+  };
+  /** 스케줄러 일일 작업 (Phase 4): 소비기한 7일 이내 식재료, 하루 한 번 배치마다 */
+  'food.expiring': { batchId: string; itemId: string; itemName: string; expiresOn: string; daysLeft: number; storage: string };
+  /** 스케줄러 일일 작업: 예정일이 7일 이내(지난 것 포함 30일까지)인 유지보수 */
+  'maintenance.due': { ruleId: string; name: string; dueOn: string; daysLeft: number };
+  /** 스케줄러 일일 작업: 7일 이내 결제 예정 구독 */
+  'subscription.payment_due': { subscriptionId: string; name: string; amount: number; dueOn: string; daysLeft: number };
 }
 
 export type DomainEventType = keyof DomainEventPayloads;

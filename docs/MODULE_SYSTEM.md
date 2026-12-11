@@ -23,7 +23,7 @@ interface ModuleManifest {
   dependencies: ModuleKey[];   // 활성화 전에 켜져 있어야 하는 모듈
   navOrder: number;
   events: string[];            // 발행 예정 도메인 이벤트 (EVENT_SPEC 참조)
-  automationActions: string[]; // 제공 예정 자동화 액션 (AUTOMATION_ENGINE 참조)
+  automationActions: string[]; // 이 모듈이 실행하는 자동화 액션 (AUTOMATION_ENGINE §2)
 }
 ```
 
@@ -44,7 +44,7 @@ interface ModuleManifest {
 | calendar | 일정 | – | available (P3) |
 | tasks | 할 일 | – | available (P3) |
 | maintenance | 유지보수 | calendar | available (P3) |
-| automation | 자동화 | – | planned (P4) |
+| automation | 자동화 | – | available (P4) |
 | family | 가족 | – | planned (P5) |
 | qr | Life QR | inventory | planned (P5) |
 | health | 건강 | – | planned (P6) |

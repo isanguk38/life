@@ -11,3 +11,4 @@ export * from './capture';
 export * from './schedule-rules';
 export * from './connected';
 export * from './events';
+export * from './automation';

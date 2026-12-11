@@ -92,6 +92,9 @@
 | calendar | `apps/api/src/modules/calendar` | calendar_events |
 | maintenance | `apps/api/src/modules/maintenance` | maintenance_rules, maintenance_histories |
 | subscription | `apps/api/src/modules/subscription` | subscriptions, subscription_payments |
+| automation | `apps/api/src/modules/automation` | automation_rules, automation_runs, automation_run_steps |
+| notifications | `apps/api/src/core/notifications` | notifications |
+| scheduler | `apps/api/src/core/scheduler` | scheduler_runs (일일 작업은 각 모듈이 등록) |
 
 다른 모듈 데이터가 필요하면 그 모듈 서비스의 공개 메서드(`tx`를 받는)를 호출한다. 예: 장보기 구매 → `InventoryService.applyMovement`,
 `FoodService.createFromSource`, `FinanceService.createFromSource`. 결과를 바로 보여줘야 하는 연동은 이 동기 호출을 유지하고,

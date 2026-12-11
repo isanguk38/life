@@ -87,7 +87,7 @@ describe('Module registry & dashboard (e2e, real DB)', () => {
     const layouts = { lg: { x: 0, y: 0, w: 4, h: 2 }, sm: { x: 0, y: 0, w: 2, h: 2 } };
 
     await c.put(path, { version: body.version, widgets: [{ type: 'core.welcome', layouts: { ...layouts, lg: { x: 10, y: 0, w: 4, h: 2 } } }] }).expect(400);
-    const planned = await c.put(path, { version: body.version, widgets: [{ type: 'automation.runs', layouts }] }).expect(400);
+    const planned = await c.put(path, { version: body.version, widgets: [{ type: 'tasks.goals', layouts }] }).expect(400);
     expect(planned.body.error.code).toBe('WIDGET_UNKNOWN');
     await c.put(path, { version: body.version, widgets: [{ type: 'core.welcome', layouts }, { type: 'core.welcome', layouts }] }).expect(400);
   });

@@ -29,9 +29,9 @@ payload 타입은 `DomainEventPayloads`(contracts)에 이벤트 종류별로 고
    변경이 롤백되면 이벤트도 없다 (e2e: 검증 실패 요청은 이벤트를 남기지 않음).
 2. **Relay + Dispatch**(`OutboxProcessor`): `UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED) RETURNING`으로
    `PENDING`(재시도 시각 도래) 또는 5분 넘게 멈춘 `PROCESSING` 이벤트를 20건씩 가져와 발생 순으로 Consumer에 전달한다.
-   - Redis/BullMQ 대신 **PostgreSQL 폴링**으로 구현했다 (추가 인프라 없음). 기본은 API 프로세스 안에서 1초마다(`OUTBOX_WORKER=inline`, `OUTBOX_POLL_MS`).
-     여러 API 인스턴스가 동시에 돌아도 SKIP LOCKED로 같은 이벤트를 나눠 갖지 않는다. 별도 워커 프로세스 분리는 Phase 4 스케줄러와 함께 한다.
-   - 테스트는 `OUTBOX_WORKER=off`로 두고 `OutboxProcessor.drain()`을 직접 호출해 결과를 결정적으로 확인한다.
+   - Redis/BullMQ 대신 **PostgreSQL 폴링**으로 구현했다 (추가 인프라 없음). 1초마다(`WORKER_POLL_MS`) 돈다. `BACKGROUND_WORKER=inline`이면 API 프로세스 안에서,
+     Compose 배포에서는 별도 워커(`node dist/worker.js`)에서 돈다. 여러 프로세스가 동시에 돌아도 SKIP LOCKED로 같은 이벤트를 나눠 갖지 않는다.
+   - 테스트는 `BACKGROUND_WORKER=off`로 두고 `OutboxProcessor.drain()`을 직접 호출해 결과를 결정적으로 확인한다.
 3. 전달은 **at-least-once**. Consumer마다 **별도 트랜잭션**에서 `processed_events(consumer, event_id)`를 먼저 넣고(이미 있으면 건너뜀) 처리한다
    → 처리 실패 시 기록도 롤백되어 재시도되고, 이미 성공한 Consumer는 재시도·중복 전달 때 건너뛴다.
 4. 재시도: 실패하면 `attempts + 1`, 지수 백오프(1초 × 2^(n-1), 최대 10분). **8회** 실패하면 `status = DEAD`.
@@ -46,17 +46,24 @@ payload 타입은 `DomainEventPayloads`(contracts)에 이벤트 종류별로 고
 | transaction.created / transaction.updated | finance (직접 입력·결제 알림·장보기·유지보수 비용) | transactionId, kind, amount, merchant, occurredOn, sourceType | `subscription.payment-matcher` |
 | transaction.deleted | finance | transactionId | `subscription.payment-matcher`, `graph.cleanup` |
 | item.deleted / space.deleted | inventory / space | itemId / spaceId | `graph.cleanup` |
-| task.created / task.completed / task.deleted | tasks | taskId, (title / nextTaskId) | `graph.cleanup`(deleted) |
+| task.created / task.completed / task.deleted | tasks | taskId, title, (nextTaskId) | `graph.cleanup`(deleted), `automation.trigger`(created·completed) |
 | calendar_event.deleted | calendar | eventId | `graph.cleanup` |
-| maintenance.completed | maintenance | ruleId, historyId, doneOn, nextDueOn, transactionId | (Phase 4 자동화) |
+| maintenance.completed | maintenance | ruleId, historyId, name, cost, doneOn, nextDueOn, transactionId | `automation.trigger` |
+| inventory.changed | inventory (모든 재고 변동) | itemId, itemName, quantityAfter, delta, minQuantity, belowMin, crossedBelowMin, reason | `automation.trigger` |
+| food.expiring | food 일일 작업 (7일 안) | batchId, itemId, itemName, daysLeft, expiresOn, storage | `automation.trigger` |
+| subscription.payment_due | subscription 일일 작업 (7일 안) | subscriptionId, name, amount, daysLeft, dueOn | `automation.trigger` |
+| maintenance.due | maintenance 일일 작업 (30일 지남 ~ 7일 안) | ruleId, name, daysLeft, dueOn | `automation.trigger` |
 | maintenance_rule.deleted / subscription.deleted | maintenance / subscription | ruleId / subscriptionId | `graph.cleanup` |
 
 **Consumer**
 - `subscription.payment-matcher`: 지출 거래의 결제한 곳(공백·대소문자 무시)이 이용 중 구독과 같고 금액이 ±20% 안이면 `subscription_payments` + `entity_links(transaction → subscription, pays)`.
   거래가 수정되어 더 이상 맞지 않거나 삭제되면 연결을 푼다. 구독 모듈이 꺼져 있으면 아무것도 바꾸지 않는다.
 - `graph.cleanup`: 삭제 이벤트의 엔티티가 들어간 `entity_links`를 모두 지운다.
+- `automation.trigger`: 이벤트와 맞는 켜진 규칙의 조건을 평가해 실행을 만든다 (AUTOMATION_ENGINE §1). 실행 자체는 같은 워커의 Runner가 한다.
 
-**예정 (Phase 4 스케줄러·자동화)**: inventory.depleted, food.expiring, budget.exceeded, subscription.payment_due, maintenance.due, document.expiring, workspace.module_enabled/disabled.
+일일 작업 이벤트는 Workspace 시간대 아침 7시 이후 첫 tick에 공간마다 하루 한 번 낸다 (`scheduler_runs`). 자동화가 만든 변경의 이벤트는 actor가 automation이고 causation·correlation을 이어 받는다.
+
+**예정**: budget.exceeded, document.expiring, workspace.module_enabled/disabled (해당 기능과 함께).
 
 ## 4. 모듈 간 동기 연동과의 관계
 

@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } fro
 import { DomainEventType, OUTBOX_MAX_ATTEMPTS, outboxBackoffMs } from '@life-os/contracts';
 import { env } from '../../infrastructure/env';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
+import { PollingLoop } from '../worker/polling-loop';
 import type { DomainEvent } from './events.service';
 
 /** 이벤트 Consumer. handle은 Consumer 전용 트랜잭션 안에서 실행되고, 같은 이벤트는 한 번만 처리된다 */
@@ -44,9 +45,7 @@ const STALE_LOCK_SECONDS = 300;
 export class OutboxProcessor implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(OutboxProcessor.name);
   private readonly consumers: EventConsumer[] = [];
-  private timer: NodeJS.Timeout | null = null;
-  private running: Promise<unknown> | null = null;
-  private stopped = false;
+  private readonly loop = new PollingLoop(this.logger, 'Outbox 처리', () => env().WORKER_POLL_MS, () => this.drain(200));
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -56,23 +55,11 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnApplicationShu
   }
 
   onApplicationBootstrap(): void {
-    if (env().OUTBOX_WORKER !== 'inline') return;
-    const tick = () => {
-      if (this.stopped) return;
-      this.running = this.drain(200)
-        .catch((e: unknown) => this.logger.error(`Outbox 처리 오류: ${e instanceof Error ? e.message : String(e)}`))
-        .finally(() => {
-          this.running = null;
-          if (!this.stopped) this.timer = setTimeout(tick, env().OUTBOX_POLL_MS);
-        });
-    };
-    this.timer = setTimeout(tick, env().OUTBOX_POLL_MS);
+    if (env().BACKGROUND_WORKER === 'inline') this.loop.start();
   }
 
   async onApplicationShutdown(): Promise<void> {
-    this.stopped = true;
-    if (this.timer) clearTimeout(this.timer);
-    await this.running;
+    await this.loop.stop();
   }
 
   /** 지금 처리할 수 있는 이벤트를 모두 처리한다 (최대 maxBatches × 20건). 처리한 이벤트 수를 돌려준다 */

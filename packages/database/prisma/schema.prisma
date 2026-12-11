@@ -63,6 +63,7 @@ model User {
   createdWorkspaces  Workspace[]           @relation("WorkspaceCreator")
   captureDevices     CaptureDevice[]
   captureEnrollments CaptureEnrollment[]
+  notifications      Notification[]
 
   @@map("users")
 }
@@ -128,6 +129,10 @@ model Workspace {
   maintenanceHistories  MaintenanceHistory[]
   subscriptions         Subscription[]
   subscriptionPayments  SubscriptionPayment[]
+  automationRules       AutomationRule[]
+  automationRuns        AutomationRun[]
+  notifications         Notification[]
+  schedulerRuns         SchedulerRun[]
   transactionCategories TransactionCategory[]
   transactions          Transaction[]
   budgets               Budget[]
@@ -990,4 +995,154 @@ model SubscriptionPayment {
 
   @@index([subscriptionId, paidOn(sort: Desc)])
   @@map("subscription_payments")
+}
+
+// ───────────────────────────── Phase 4: Automation ─────────────────────────────
+
+enum AutomationTriggerType {
+  EVENT
+  SCHEDULE
+  MANUAL
+}
+
+enum AutomationRunStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
+enum AutomationStepStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// 자동화 규칙 (WHEN–IF–THEN). 정의는 contracts의 automationDefinitionSchema로 검증한 JSON.
+/// 실행은 작성자(owner) 권한으로 하며, 실행 시점마다 작성자의 현재 역할을 다시 확인한다.
+model AutomationRule {
+  id          String                @id @default(uuid()) @db.Uuid
+  workspaceId String                @map("workspace_id") @db.Uuid
+  name        String                @db.VarChar(60)
+  enabled     Boolean               @default(true)
+  /// 트리거 종류 (조회·스케줄 인덱스용으로 정의에서 뽑아 둠)
+  triggerType AutomationTriggerType @map("trigger_type")
+  /// 이벤트 트리거의 이벤트 종류 (예: food.expiring)
+  triggerEvent String?              @map("trigger_event") @db.VarChar(64)
+  /// 규칙 정의 JSON { version, trigger, condition, actions }
+  definition  Json
+  /// 스케줄 트리거의 다음 실행 시각 (UTC). 스케줄러가 조건부로 앞당겨 중복 실행을 막는다
+  nextRunAt   DateTime?             @map("next_run_at") @db.Timestamptz(3)
+  /// 이 규칙을 실행할 권한의 주인 (만든 사람). 멤버가 아니거나 MEMBER 미만이면 실행하지 않는다
+  ownerId     String?               @map("owner_id") @db.Uuid
+  /// 낙관적 잠금 (동시 수정 감지)
+  version     Int                   @default(0)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runs      AutomationRun[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, triggerType, triggerEvent])
+  @@index([triggerType, enabled, nextRunAt])
+  @@map("automation_rules")
+}
+
+/// 자동화 실행 1회. (rule_id, trigger_key) unique → 같은 이벤트·같은 스케줄 회차로는 한 번만 실행된다.
+model AutomationRun {
+  id            String                @id @default(uuid()) @db.Uuid
+  workspaceId   String                @map("workspace_id") @db.Uuid
+  ruleId        String                @map("rule_id") @db.Uuid
+  /// 실행 당시 규칙 이름 (이력 표시용)
+  ruleName      String                @map("rule_name") @db.VarChar(60)
+  triggerType   AutomationTriggerType @map("trigger_type")
+  /// 중복 실행 방지 키: event:<eventId> | schedule:<회차 ISO> | manual:<uuid>
+  triggerKey    String                @map("trigger_key") @db.VarChar(120)
+  /// 트리거 이벤트 (이벤트 트리거일 때)
+  eventId       String?               @map("event_id") @db.Uuid
+  /// 트리거 이벤트의 correlation id (같은 사용자 행동에서 같은 규칙 재실행 = 순환 → 건너뜀)
+  correlationId String?               @map("correlation_id") @db.Uuid
+  /// 트리거 당시 값 (조건 평가·템플릿에 쓴 payload)
+  context       Json
+  status        AutomationRunStatus   @default(PENDING)
+  /// SKIPPED 사유 코드 (rule_disabled, owner_forbidden, module_disabled, rate_limited, loop_detected)
+  skipReason    String?               @map("skip_reason") @db.VarChar(32)
+  attempts      Int                   @default(0)
+  nextAttemptAt DateTime              @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lockedAt      DateTime?             @map("locked_at") @db.Timestamptz(3)
+  lastError     String?               @map("last_error") @db.VarChar(1000)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt    DateTime?             @map("finished_at") @db.Timestamptz(3)
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rule      AutomationRule      @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  steps     AutomationRunStep[]
+
+  @@unique([ruleId, triggerKey])
+  @@index([status, nextAttemptAt])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([ruleId, createdAt(sort: Desc)])
+  @@index([ruleId, correlationId])
+  @@map("automation_runs")
+}
+
+/// 실행의 액션 1개. 성공(SUCCEEDED)으로 바뀌는 갱신은 액션의 결과와 같은 트랜잭션 → 재시도해도 성공한 액션은 다시 실행하지 않는다.
+model AutomationRunStep {
+  id         String               @id @default(uuid()) @db.Uuid
+  runId      String               @map("run_id") @db.Uuid
+  position   Int
+  actionType String               @map("action_type") @db.VarChar(40)
+  /// 템플릿을 채운 액션 파라미터
+  params     Json
+  status     AutomationStepStatus @default(PENDING)
+  /// 결과 요약 (만든 엔티티 종류·id, 건너뛴 이유 등)
+  result     Json?
+  error      String?              @db.VarChar(1000)
+  attempts   Int                  @default(0)
+  finishedAt DateTime?            @map("finished_at") @db.Timestamptz(3)
+
+  run AutomationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, position])
+  @@map("automation_run_steps")
+}
+
+/// 앱 안 알림 (사용자별). 자동화 액션이 만든다. (user_id, dedupe_key) unique로 재시도 시 중복 생성 방지
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  title       String    @db.VarChar(120)
+  body        String?   @db.VarChar(500)
+  /// 앱 안 이동 경로 (Workspace 기준 상대 경로, 예: /m/food)
+  link        String?   @db.VarChar(300)
+  sourceType  String?   @map("source_type") @db.VarChar(32)
+  sourceId    String?   @map("source_id") @db.Uuid
+  /// 멱등 키 (예: 자동화 단계 id)
+  dedupeKey   String?   @map("dedupe_key") @db.VarChar(80)
+  readAt      DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, workspaceId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+/// 스케줄러 일일 작업 실행 기록. (job, workspace_id, slot) PK → 여러 워커가 동시에 돌아도 하루 한 번만 실행된다
+model SchedulerRun {
+  job         String   @db.VarChar(64)
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// 회차 (Workspace 시간대 기준 날짜 YYYY-MM-DD)
+  slot        String   @db.VarChar(32)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([job, workspaceId, slot])
+  @@map("scheduler_runs")
 }

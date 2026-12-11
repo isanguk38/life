@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CircleUser, LogOut, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, WifiOff } from 'lucide-react';
+import { CircleUser, LogOut, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -8,12 +8,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Logo } from '@/components/auth-layout';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/menu';
-import { Avatar, Kbd, Tooltip } from '@/components/ui/misc';
+import { Avatar, Kbd } from '@/components/ui/misc';
 import { useOnline } from '@/lib/hooks';
 import { useLogout } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { CommandPalette } from './command-palette';
 import { MobileTabBar, SidebarNav } from './nav';
+import { NotificationBell } from './notification-bell';
 import { QuickRecordDialog } from './quick-record';
 import { useWorkspaceContext } from './workspace-context';
 import { WorkspaceSwitcher } from './workspace-switcher';
@@ -46,18 +47,6 @@ function ProfileMenu() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function NotificationButton() {
-  return (
-    <Tooltip content="알림 센터는 자동화 엔진과 함께 Phase 4에서 제공됩니다">
-      <span tabIndex={0} className="inline-flex">
-        <Button variant="ghost" size="icon" disabled aria-label="알림 (Phase 4 예정)">
-          <Bell />
-        </Button>
-      </span>
-    </Tooltip>
   );
 }
 
@@ -146,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Button size="sm" className="hidden md:inline-flex" onClick={() => setQuickOpen(true)}>
               <Plus /> 빠른 기록
             </Button>
-            <NotificationButton />
+            <NotificationBell />
             <ProfileMenu />
           </div>
         </header>

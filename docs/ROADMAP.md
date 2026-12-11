@@ -6,8 +6,8 @@
 | 2 Core Life Modules | Finance, Home Space, Inventory, Food, Shopping, 파일 업로드(S3) | **완료 (2026-12-10)** |
 | 2.5 결제 알림 자동 등록 | 안드로이드 수집기(NotificationListenerService, `apps/capture-android`) → 재정 거래 자동 등록(미분류·확인 전), 중복 의심 표시, 결제한 곳별 카테고리 제안, 기기 등록·해제. 문서: [PAYMENT_NOTIFICATION.md](PAYMENT_NOTIFICATION.md) | **완료 (2026-12-11)** |
 | 3 Connected Life | Life Graph, Outbox/Domain Events, Worker, Calendar, Tasks, Maintenance, Subscription, 통합 검색 v1 | **완료 (2026-12-11)** |
-| 4 Automation | Rule Engine, Scheduler, Action Engine, Notification(Web Push), React Flow 편집기, 실행 이력 | 예정 |
-| 5 Shared Life | 가족 기능 고도화, 소유권 이전, WebSocket 실시간 동기화, Life QR, PWA 설치·카메라 스캔 | 예정 |
+| 4 Automation | Rule Engine, Scheduler, Action Engine, 앱 안 알림, 단계형 규칙 편집기, 실행 이력. 문서: [AUTOMATION_ENGINE.md](AUTOMATION_ENGINE.md) | **완료 (2026-12-11)** |
+| 5 Shared Life | Web Push(push_subscriptions), 가족 기능 고도화, 소유권 이전, WebSocket 실시간 동기화, Life QR, PWA 설치·카메라 스캔 | 예정 |
 | 6 Advanced Modules | Health, Vehicle, Documents, 2D 공간 편집기(Konva), 커스텀 모듈, 템플릿 공유 | 예정 |
 | 7 Production Readiness | 보안 점검, k6 부하 테스트, 백업·복원·내보내기, 모니터링, CI/CD | 예정 |
 
@@ -48,6 +48,26 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 - 장보기 목록은 Workspace당 하나(shopping_items). 목록 여러 개는 필요 시 추가.
 - 통화는 Workspace 기본 통화 하나.
 
+## Phase 4 결과
+
+| # | 작업 | 산출물 |
+| --- | --- | --- |
+| 1 | 스키마: automation_rules, automation_runs, automation_run_steps, notifications, scheduler_runs + CHECK 제약 (추가만, 기존 데이터 영향 없음) | `20261211011639_phase4_automation` |
+| 2 | 계약: 규칙 DSL(Zod + 의미 검증), 조건 평가·템플릿 치환·정해진 시간 다음 회차(시간대·말일 보정) 순수 함수, 트리거 이벤트 8종·액션 3종 카탈로그, 템플릿 6종 | `packages/contracts/src/automation.ts` |
+| 3 | 백그라운드 워커: 공통 `PollingLoop`, 별도 엔트리포인트 `worker.ts`, `BACKGROUND_WORKER=inline\|off`, Compose `worker` 서비스 | `core/worker`, `apps/api/src/worker.ts` |
+| 4 | 스케줄러: 일일 작업(소비기한·구독 결제일·유지보수 예정 → 이벤트, `scheduler_runs`로 하루 1회), 정해진 시간 규칙(SKIP LOCKED) | `core/scheduler`, food·subscription·maintenance 서비스 |
+| 5 | 자동화 엔진: Outbox Consumer로 트리거, 실행·단계 기록, 단계별 트랜잭션, 백오프 재시도, 멈춘 실행 회수, owner 권한·모듈·속도 제한·순환 검사, 미리 실행(쓰기 없음) | `modules/automation` |
+| 6 | 앱 안 알림: 벨(읽지 않은 수·모두 읽음·누르면 해당 화면), 30초마다 확인 | `core/notifications`, `components/shell/notification-bell.tsx` |
+| 7 | Web: 규칙 목록(켜기·끄기), 템플릿 갤러리, WHEN/IF/THEN 편집기(PC 다이얼로그·모바일 Bottom Sheet), 미리 실행, 지금 실행, 실행 이력·상세·다시 시도, 위젯 "자동화 실행" | `apps/web/src/modules/automation` |
+| 8 | 테스트: 계약 단위 9건, API e2e 17건(중복 이벤트·동시 워커·스케줄 중복·권한·순환·속도 제한·재시도·멈춘 실행·미리 실행 무변경), Playwright(Phase 4 흐름) | `automation.spec.ts`, `automation.e2e-spec.ts`, `life.spec.ts` |
+
+Phase 4에서 설계와 다르게 한 것:
+- **React Flow 노드 편집기 대신 단계형 폼**. v1 규칙은 한 줄 흐름이라 캔버스가 정보를 더하지 않고, 모바일에서도 같은 화면을 쓸 수 있다.
+- **Web Push는 Phase 5로 옮겼다**. 지금은 앱 안 알림만 있다. 알림 받기 설정(notification_preferences)은 만들지 않았다 (예정).
+- **cron 문자열 대신 매일/매주/매월 + 시각** 구조. BullMQ 대신 DB 폴링 (Phase 3과 같은 이유).
+- 규칙은 마지막으로 저장한 사람 권한으로 실행한다 (규칙별 서비스 계정 없음).
+- 예산 초과(budget.exceeded)·문서 만료 이벤트는 해당 기능이 없어 빠졌다.
+
 ## Phase 3 결과
 
 | # | 작업 | 산출물 |
@@ -61,7 +81,7 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 | 7 | 테스트: 규칙 단위 21건, API e2e(Outbox 멱등·동시 워커·DEAD, 동시 완료, 권한, 자동 연결), Playwright(Phase 3 흐름) | `schedule-rules.spec.ts`, `apps/api/test/connected.e2e-spec.ts`, `apps/web/e2e/life.spec.ts` |
 
 Phase 3에서 의도적으로 단순화한 것:
-- 워커는 Redis/BullMQ 대신 **PostgreSQL 폴링**(`OUTBOX_WORKER=inline`, API 프로세스 안)으로 돌린다. 여러 프로세스가 동시에 돌아도 안전하며, 별도 워커 프로세스 분리는 Phase 4 스케줄러와 함께 한다 (EVENT_SPEC §2).
+- 워커는 Redis/BullMQ 대신 **PostgreSQL 폴링**으로 돌린다. 여러 프로세스가 동시에 돌아도 안전하다. Phase 4에서 별도 워커 프로세스(`dist/worker.js`, `BACKGROUND_WORKER`)로 분리했다 (EVENT_SPEC §2).
 - 기존 동기 연동(장보기 구매 → 재고·냉장고·지출, 유지보수 비용 → 지출)은 같은 트랜잭션 호출을 유지한다. 새로 만든 비동기 연동은 구독 결제 연결과 Life Graph 정리다.
 - 반복 규칙은 별도 recurrence_rules 테이블 없이 NONE/매일/매주/매월/매년 열거형. 반복 일정의 '이 회차만 수정/삭제'는 예정.
 - task_histories, idempotency_keys 테이블은 만들지 않았다 (완료 기록은 tasks.completed_* + 감사 로그, 멱등성은 조건부 갱신·unique로 해결).

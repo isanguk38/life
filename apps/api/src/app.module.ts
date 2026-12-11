@@ -17,6 +17,9 @@ import { LinksService } from './core/graph/links.service';
 import { PasswordService } from './core/auth/password.service';
 import { SessionService } from './core/auth/session.service';
 import { HealthController } from './core/health/health.controller';
+import { NotificationsController } from './core/notifications/notifications.controller';
+import { NotificationsService } from './core/notifications/notifications.service';
+import { SchedulerService } from './core/scheduler/scheduler.service';
 import { ModuleRegistryController } from './core/module-registry/module-registry.controller';
 import { ModuleRegistryService } from './core/module-registry/module-registry.service';
 import { WorkspaceGuard } from './core/permissions/workspace.guard';
@@ -31,6 +34,10 @@ import {
 import { WorkspacesService } from './core/workspace/workspaces.service';
 import { env, isProduction } from './infrastructure/env';
 import { PrismaModule } from './infrastructure/prisma.service';
+import { AutomationActions } from './modules/automation/automation.actions';
+import { AutomationController } from './modules/automation/automation.controller';
+import { AutomationEngine } from './modules/automation/automation.engine';
+import { AutomationService } from './modules/automation/automation.service';
 import { CalendarController } from './modules/calendar/calendar.controller';
 import { CalendarService } from './modules/calendar/calendar.service';
 import { DashboardController } from './modules/dashboard/dashboard.controller';
@@ -62,6 +69,7 @@ import { TasksService } from './modules/tasks/tasks.service';
  * Phase 1: core 시스템 + dashboard 모듈. Phase 2: finance, space, inventory, food, shopping, files.
  * Phase 2.5: finance 결제 알림 수집 (capture).
  * Phase 3: 도메인 이벤트(Outbox)·Life Graph·통합 검색 + tasks, calendar, maintenance, subscription.
+ * Phase 4: 자동화(규칙 엔진·실행기)·스케줄러·앱 안 알림. 같은 모듈을 HTTP 없이 띄우면 백그라운드 워커(worker.ts).
  * 도메인 모듈이 늘어나면 core/* 와 modules/* 를 각각 Nest 모듈로 묶어 분리한다.
  */
 @Module({
@@ -116,6 +124,8 @@ import { TasksService } from './modules/tasks/tasks.service';
     MaintenanceController,
     SubscriptionController,
     GraphController,
+    NotificationsController,
+    AutomationController,
   ],
   providers: [
     // 전역 가드 순서: Rate limit → CSRF → 인증
@@ -150,6 +160,11 @@ import { TasksService } from './modules/tasks/tasks.service';
     SubscriptionService,
     CalendarService,
     GraphService,
+    NotificationsService,
+    SchedulerService,
+    AutomationActions,
+    AutomationEngine,
+    AutomationService,
   ],
 })
 export class AppModule {}

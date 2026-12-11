@@ -112,6 +112,37 @@ export class ShoppingService {
     return this.one(member.workspaceId, id);
   }
 
+  /**
+   * 자동화 액션: 장보기 목록에 추가 (호출자 트랜잭션 안). 같은 물건(또는 같은 이름)이 이미 살 것 목록에 있으면 새로 만들지 않는다
+   * → 재고가 여러 번 줄어도 목록에 한 줄만 남는다. 연결할 물건이 지워졌으면 이름만으로 추가한다.
+   */
+  async addFromAutomation(
+    tx: Tx,
+    input: { workspaceId: string; name: string; quantity: number; itemId: string | null; ownerId: string | null; ruleName: string },
+  ): Promise<{ entityType: 'shopping_item'; entityId: string; skipped?: 'already_on_list' }> {
+    const linked = input.itemId
+      ? await tx.item.findFirst({ where: { id: input.itemId, workspaceId: input.workspaceId }, select: { id: true, name: true, unit: true } })
+      : null;
+    const name = linked?.name ?? input.name;
+    const existing = await tx.shoppingItem.findFirst({
+      where: { workspaceId: input.workspaceId, status: 'OPEN', OR: [...(linked ? [{ itemId: linked.id }] : []), { name }] },
+      select: { id: true },
+    });
+    if (existing) return { entityType: 'shopping_item', entityId: existing.id, skipped: 'already_on_list' };
+    const created = await tx.shoppingItem.create({
+      data: { workspaceId: input.workspaceId, name, quantity: input.quantity, unit: linked?.unit ?? '개', itemId: linked?.id ?? null, createdById: input.ownerId },
+    });
+    await this.audit.record(tx, {
+      action: AuditActions.SHOPPING_ADDED,
+      workspaceId: input.workspaceId,
+      actorId: null,
+      entityType: 'shopping_item',
+      entityId: created.id,
+      metadata: { name: created.name, automatic: true, rule: input.ruleName },
+    });
+    return { entityType: 'shopping_item', entityId: created.id };
+  }
+
   async update(member: WorkspaceMemberContext, id: string, input: z.output<typeof updateShoppingItemSchema>): Promise<ShoppingItemDto> {
     await this.prisma.$transaction(async (tx) => {
       if (input.itemId) await this.inventory.findForModule(tx, member.workspaceId, input.itemId);

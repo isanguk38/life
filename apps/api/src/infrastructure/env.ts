@@ -21,12 +21,15 @@ const envSchema = z.object({
   S3_ACCESS_KEY: z.string().min(1).optional(),
   S3_SECRET_KEY: z.string().min(1).optional(),
   /**
-   * 도메인 이벤트 워커. inline: API 프로세스 안에서 Outbox를 처리 (기본), off: 처리하지 않음 (별도 워커 프로세스·테스트에서 사용)
-   * 여러 프로세스가 동시에 돌아도 FOR UPDATE SKIP LOCKED로 같은 이벤트를 나눠 가지지 않는다.
+   * 백그라운드 작업(Outbox 이벤트 처리, 자동화 실행, 스케줄러).
+   * inline: 이 프로세스 안에서 처리 (개발 기본), off: 처리하지 않음 (API만 띄우고 별도 워커 `node dist/worker.js`가 처리, 테스트).
+   * 여러 프로세스가 동시에 돌아도 FOR UPDATE SKIP LOCKED·unique 키로 같은 작업을 나눠 가지지 않는다.
    */
-  OUTBOX_WORKER: z.enum(['inline', 'off']).default('inline'),
-  /** Outbox 확인 간격 (밀리초) */
-  OUTBOX_POLL_MS: z.coerce.number().int().min(100).default(1000),
+  BACKGROUND_WORKER: z.enum(['inline', 'off']).default('inline'),
+  /** Outbox·자동화 실행 대기열 확인 간격 (밀리초) */
+  WORKER_POLL_MS: z.coerce.number().int().min(100).default(1000),
+  /** 스케줄러(일일 작업·정해진 시간 규칙) 확인 간격 (밀리초) */
+  SCHEDULER_POLL_MS: z.coerce.number().int().min(1000).default(30000),
 });
 
 export type Env = z.infer<typeof envSchema>;

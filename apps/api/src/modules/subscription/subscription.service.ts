@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import {
+  daysBetween,
   addDays,
   addMonths,
   AgendaEntryDto,
@@ -27,6 +28,7 @@ import type { DomainEvent } from '../../core/events/events.service';
 import { EventsService } from '../../core/events/events.service';
 import { OutboxProcessor } from '../../core/events/outbox.processor';
 import { LinksService } from '../../core/graph/links.service';
+import { SchedulerService } from '../../core/scheduler/scheduler.service';
 import { ModuleRegistryService } from '../../core/module-registry/module-registry.service';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
 import { isUniqueViolation, PrismaService, Tx } from '../../infrastructure/prisma.service';
@@ -56,6 +58,7 @@ export class SubscriptionService implements OnModuleInit {
     private readonly modules: ModuleRegistryService,
     private readonly workspaces: WorkspacesService,
     private readonly finance: FinanceService,
+    private readonly scheduler: SchedulerService,
   ) {}
 
   onModuleInit(): void {
@@ -63,6 +66,27 @@ export class SubscriptionService implements OnModuleInit {
       name: 'subscription.payment-matcher',
       handles: ['transaction.created', 'transaction.updated', 'transaction.deleted'],
       handle: (tx, event) => this.onTransactionEvent(tx, event),
+    });
+    // 매일 아침: 7일 안에 결제될 이용 중 구독마다 subscription.payment_due → 자동화 트리거
+    this.scheduler.registerDaily({
+      name: 'subscription.due-scan',
+      requires: ['subscription', 'automation'],
+      run: async (tx, workspaceId, today) => {
+        const subs = await tx.subscription.findMany({ where: { workspaceId, status: 'ACTIVE' } });
+        for (const s of subs) {
+          const dueOn = nextBillingOn(s, today);
+          const daysLeft = daysBetween(today, dueOn);
+          if (daysLeft > 7) continue;
+          await this.events.publish(
+            tx,
+            workspaceId,
+            'subscription.payment_due',
+            { type: 'subscription', id: s.id },
+            { subscriptionId: s.id, name: s.name, amount: money(s.amount), dueOn, daysLeft },
+            { actor: { type: 'system', id: null } },
+          );
+        }
+      },
     });
   }
 

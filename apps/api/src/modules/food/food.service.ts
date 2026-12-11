@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import {
+  addDays,
+  daysBetween,
   AuditActions,
   createFoodBatchSchema,
   FoodBatchDto,
@@ -12,8 +14,10 @@ import { Prisma, type FoodBatch } from '@life-os/database';
 import { z } from 'zod';
 import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
-import { fromDbDate, toDbDateOrNull } from '../../common/values';
+import { fromDbDate, toDbDate, toDbDateOrNull } from '../../common/values';
 import { AuditService } from '../../core/audit/audit.service';
+import { EventsService } from '../../core/events/events.service';
+import { SchedulerService } from '../../core/scheduler/scheduler.service';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 
@@ -35,12 +39,39 @@ export interface SourceBatchInput {
  * 배치 수량과 재고(InventoryService.applyMovement)는 항상 같은 트랜잭션에서 함께 바뀐다.
  */
 @Injectable()
-export class FoodService {
+export class FoodService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly inventory: InventoryService,
+    private readonly events: EventsService,
+    private readonly scheduler: SchedulerService,
   ) {}
+
+  onModuleInit(): void {
+    // 매일 아침: 소비기한이 오늘~7일 뒤인 남은 배치마다 food.expiring → 자동화 트리거 (조건으로 '3일 남음' 등을 고른다)
+    this.scheduler.registerDaily({
+      name: 'food.expiring-scan',
+      requires: ['food', 'automation'],
+      run: async (tx, workspaceId, today) => {
+        const batches = await tx.foodBatch.findMany({
+          where: { workspaceId, status: 'ACTIVE', quantity: { gt: 0 }, expiresOn: { gte: toDbDate(today), lte: toDbDate(addDays(today, 7)) } },
+          select: { id: true, itemId: true, expiresOn: true, storage: true, item: { select: { name: true } } },
+        });
+        for (const b of batches) {
+          const expiresOn = fromDbDate(b.expiresOn!);
+          await this.events.publish(
+            tx,
+            workspaceId,
+            'food.expiring',
+            { type: 'food_batch', id: b.id },
+            { batchId: b.id, itemId: b.itemId, itemName: b.item.name, expiresOn, daysLeft: daysBetween(today, expiresOn), storage: b.storage },
+            { actor: { type: 'system', id: null } },
+          );
+        }
+      },
+    });
+  }
 
   private async toDtos(workspaceId: string, batches: FoodBatch[]): Promise<FoodBatchDto[]> {
     const items = await this.inventory.summariesByIds(workspaceId, [...new Set(batches.map((b) => b.itemId))]);

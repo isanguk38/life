@@ -211,3 +211,54 @@ test('phase 3: recurring task, calendar agenda, maintenance and subscription aut
   await page.getByRole('option', { name: /정수기 필터 교체/ }).click();
   await expect(page.getByRole('dialog', { name: '정수기 필터 교체' })).toBeVisible();
 });
+
+test('phase 4: template rule adds a low-stock item to shopping, manual rule notifies via the bell', async ({ page }) => {
+  await signup(page, '자동');
+  const base = workspaceBase(page);
+  await enable(page, base, ['물건', '장보기', '자동화']);
+
+  // 템플릿으로 규칙 만들기 + 미리 실행 (이벤트가 아직 없어 예시 값으로 시험, 아무것도 바뀌지 않음)
+  await page.goto(`${base}/m/automation`);
+  await page.getByRole('button', { name: '규칙 추가' }).first().click();
+  await page.getByRole('button', { name: /재고 부족 → 장보기 추가/ }).click();
+  const editor = page.getByRole('dialog', { name: '새 자동화 규칙' });
+  await editor.getByRole('button', { name: '미리 실행' }).click();
+  await expect(editor.getByText('조건 충족 · 실행됨')).toBeVisible();
+  await expect(editor.getByText(/예시 값으로 시험/)).toBeVisible();
+  await editor.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByText('규칙을 만들었습니다')).toBeVisible();
+
+  // 물건 재고가 최소 수량 이하로 떨어지면 워커가 장보기에 추가
+  const csrf = ((await (await page.request.get('/api/v1/auth/csrf')).json()) as { csrfToken: string }).csrfToken;
+  const ws = base.split('/').pop();
+  const item = await page.request.post(`/api/v1/workspaces/${ws}/items`, {
+    headers: { 'X-CSRF-Token': csrf },
+    data: { name: '키친타월', kind: 'CONSUMABLE', quantity: 2, unit: '롤', minQuantity: 1 },
+  });
+  expect(item.status()).toBe(201);
+  const itemId = ((await item.json()) as { id: string }).id;
+  const used = await page.request.post(`/api/v1/workspaces/${ws}/items/${itemId}/movements`, { headers: { 'X-CSRF-Token': csrf }, data: { reason: 'CONSUME', delta: -1 } });
+  expect(used.status()).toBe(201);
+  await expect(async () => {
+    await page.goto(`${base}/m/shopping`);
+    await expect(page.getByText('키친타월')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+
+  // 빈 규칙: 직접 실행 → 알림 보내기 → 벨에 표시
+  await page.goto(`${base}/m/automation`);
+  await page.getByRole('button', { name: '규칙 추가' }).first().click();
+  await page.getByRole('button', { name: '빈 규칙에서 시작' }).click();
+  const blank = page.getByRole('dialog', { name: '새 자동화 규칙' });
+  await blank.getByLabel('이름').fill('점검 알림');
+  await blank.getByLabel('트리거 종류').selectOption({ label: '직접 실행할 때' });
+  await blank.getByLabel('알림 제목').fill('{{today}} 점검 시간');
+  await blank.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByText('규칙을 만들었습니다')).toBeVisible();
+  await page.getByText('점검 알림', { exact: true }).click();
+  await page.getByRole('dialog', { name: '점검 알림' }).getByRole('button', { name: '지금 실행' }).click();
+  const run = page.getByRole('dialog', { name: '점검 알림' });
+  await expect(run.getByText('1명에게 알림')).toBeVisible({ timeout: 15_000 });
+  await run.getByRole('button', { name: '닫기' }).first().click();
+  await page.getByRole('button', { name: '알림 1개 읽지 않음' }).click();
+  await expect(page.getByRole('menuitem', { name: /점검 시간/ })).toBeVisible();
+});

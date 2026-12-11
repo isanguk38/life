@@ -24,7 +24,7 @@
 
 전체 목록: `packages/contracts/src/errors.ts`.
 
-## 엔드포인트 (Phase 1~3)
+## 엔드포인트 (Phase 1~4)
 
 ### Auth
 
@@ -212,6 +212,28 @@
 | POST | `/events/:eventId/retry` | ADMIN. DEAD 이벤트 다시 시도 (없으면 404) |
 
 엔티티 종류: `transaction, item, space, task, calendar_event, maintenance_rule, subscription`.
+
+### 자동화 (`/workspaces/:id/automations`, automation 모듈 필요)
+
+| Method | Path | 권한 | 설명 |
+| --- | --- | --- | --- |
+| GET | `/automations` | 멤버 | 규칙 목록 (owner 이름, 최근 실행) |
+| POST | `/automations` | MEMBER | `{ name, enabled?, definition }` 규칙 DSL v1 (AUTOMATION_ENGINE §2). 트리거·액션 모듈 꺼짐 409 `MODULE_DISABLED`, 이름 중복 409 |
+| PATCH | `/automations/:ruleId` | MEMBER | `{ version, name?, enabled?, definition? }` version 불일치 409 `VERSION_CONFLICT`. 저장한 사람이 새 owner |
+| DELETE | `/automations/:ruleId` | MEMBER | 실행 이력도 삭제 |
+| POST | `/automations/:ruleId/run` | MEMBER | 직접 실행·정해진 시간 규칙을 지금 실행 → 202 실행 id. 이벤트 규칙은 409 `AUTOMATION_NOT_MANUAL` |
+| POST | `/automations/dry-run` | MEMBER | `{ definition, eventId? }` 조건 결과·사용한 값·채워진 액션. 쓰기 없음 |
+| GET | `/automations/runs?ruleId&status&cursor&limit` | 멤버 | 실행 이력 (최신순, cursor) |
+| GET | `/automations/runs/:runId` | 멤버 | 실행 상세 + 단계 |
+| POST | `/automations/runs/:runId/retry` | MEMBER | 실패한 실행을 실패한 단계부터 다시. FAILED가 아니면 409 `AUTOMATION_RUN_NOT_RETRYABLE` |
+
+### 알림 (`/workspaces/:id/notifications`)
+
+| Method | Path | 권한 | 설명 |
+| --- | --- | --- | --- |
+| GET | `/notifications?unread&limit` | 멤버 | 내 알림 + `unreadCount` |
+| POST | `/notifications/read-all` | 멤버 | 모두 읽음 → `{ updated }` |
+| POST | `/notifications/:notificationId/read` | 멤버 | 204. 내 알림이 아니면 404 |
 
 ### Health
 

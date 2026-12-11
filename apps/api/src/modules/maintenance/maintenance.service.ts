@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import {
+  addDays,
+  daysBetween,
   addInterval,
   AgendaEntryDto,
   AuditActions,
@@ -22,11 +24,11 @@ import { fromDbDate, money, toDbDate } from '../../common/values';
 import { AuditService } from '../../core/audit/audit.service';
 import { EventsService } from '../../core/events/events.service';
 import { ModuleRegistryService } from '../../core/module-registry/module-registry.service';
+import { SchedulerService } from '../../core/scheduler/scheduler.service';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
 import { isUniqueViolation, PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { FinanceService } from '../finance/finance.service';
 
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 /**
  * 유지보수 (maintenance_rules, maintenance_histories 소유).
@@ -34,7 +36,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
  * 비용을 넣으면 재정 지출(출처 maintenance)을 같은 트랜잭션에서 만든다 (재정 모듈이 켜져 있을 때).
  */
 @Injectable()
-export class MaintenanceService {
+export class MaintenanceService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -42,7 +44,28 @@ export class MaintenanceService {
     private readonly workspaces: WorkspacesService,
     private readonly modules: ModuleRegistryService,
     private readonly finance: FinanceService,
+    private readonly scheduler: SchedulerService,
   ) {}
+
+  onModuleInit(): void {
+    // 매일 아침: 예정일이 7일 이내(지난 지 30일까지)인 항목마다 maintenance.due → 자동화 트리거
+    this.scheduler.registerDaily({
+      name: 'maintenance.due-scan',
+      requires: ['maintenance', 'automation'],
+      run: async (tx, workspaceId, today) => {
+        const rules = await tx.maintenanceRule.findMany({
+          where: { workspaceId, archivedAt: null, nextDueOn: { gte: toDbDate(addDays(today, -30)), lte: toDbDate(addDays(today, 7)) } },
+          select: { id: true, name: true, nextDueOn: true },
+        });
+        for (const r of rules) {
+          const dueOn = fromDbDate(r.nextDueOn);
+          await this.events.publish(tx, workspaceId, 'maintenance.due', { type: 'maintenance_rule', id: r.id }, { ruleId: r.id, name: r.name, dueOn, daysLeft: daysBetween(today, dueOn) }, {
+            actor: { type: 'system', id: null },
+          });
+        }
+      },
+    });
+  }
 
   private async toDtos(db: Tx | PrismaService, workspaceId: string, rows: MaintenanceRule[], today: string): Promise<MaintenanceRuleDto[]> {
     const names = await memberNames(db, workspaceId, rows.map((r) => r.assigneeId));
@@ -217,7 +240,7 @@ export class MaintenanceService {
         member.workspaceId,
         'maintenance.completed',
         { type: 'maintenance_rule', id },
-        { ruleId: id, historyId: history.id, doneOn, nextDueOn, transactionId },
+        { ruleId: id, name: rule.name, historyId: history.id, doneOn, nextDueOn, cost: input.cost ?? null, transactionId },
         { actor: { type: 'user', id: member.userId } },
       );
       const updated = await tx.maintenanceRule.findUniqueOrThrow({ where: { id } });

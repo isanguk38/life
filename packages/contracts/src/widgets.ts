@@ -100,9 +100,12 @@ export const WIDGET_REGISTRY: readonly WidgetManifest[] = [
     type: 'maintenance.upcoming', moduleKey: 'maintenance', title: '유지보수 예정', description: '지났거나 2주 안에 할 관리',
     status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
   },
+  {
+    type: 'automation.runs', moduleKey: 'automation', title: '자동화 실행 현황', description: '최근 자동화 실행과 실패',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
   ...(
     [
-      ['automation.runs', 'automation', '자동화 실행 현황'],
       ['tasks.goals', 'tasks', '목표 진행률'],
     ] as const
   ).map(([type, moduleKey, title]): WidgetManifest => ({

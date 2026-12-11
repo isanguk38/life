@@ -66,11 +66,36 @@ services:
       S3_BUCKET: ${S3_BUCKET:-lifeos}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
+      # 백그라운드 작업(이벤트·자동화·스케줄러)은 아래 worker 서비스가 처리한다
+      BACKGROUND_WORKER: "off"
     depends_on:
       postgres:
         condition: service_healthy
       storage:
         condition: service_started
+
+  # Phase 4 백그라운드 워커: HTTP 없이 Outbox 이벤트 처리·자동화 실행·스케줄러만 돈다 (API와 같은 이미지).
+  # 여러 개 띄워도 SKIP LOCKED·unique 키로 같은 작업을 나눠 갖지 않는다. API·워커는 같은 버전으로 함께 배포한다.
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    restart: unless-stopped
+    command: ["sh", "-c", "cd packages/database && npx prisma migrate deploy && cd /app/apps/api && node dist/worker.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://lifeos:${POSTGRES_PASSWORD}@postgres:5432/lifeos?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      WEB_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      S3_ENDPOINT: http://storage:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-lifeos}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   web:
     profiles: ["app"]
