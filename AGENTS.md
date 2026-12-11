@@ -21,6 +21,7 @@
 | `apps/web` | Next.js 웹 앱 (PC + 모바일 PWA) |
 | `packages/contracts` | API 요청·응답 Zod 스키마, 모듈/위젯 레지스트리, 에러 코드. 프론트·백엔드가 공유하는 유일한 계약 |
 | `packages/database` | Prisma 스키마, 마이그레이션, Prisma Client |
+| `apps/capture-android` | Android 결제 알림 수집 앱 (Kotlin, Phase 2.5). Gradle로 별도 빌드 |
 | `docs/` | 설계 문서 (변경 시 함께 갱신) |
 
 ## 코드 작성 규칙
@@ -79,15 +80,23 @@
 | module-registry | `apps/api/src/core/module-registry` | modules, workspace_modules |
 | audit | `apps/api/src/core/audit` | audit_logs |
 | dashboard | `apps/api/src/modules/dashboard` | dashboards, dashboard_widgets |
-| finance | `apps/api/src/modules/finance` | financial_accounts, transaction_categories, transactions, budgets |
+| finance | `apps/api/src/modules/finance` | financial_accounts, transaction_categories, transactions, budgets, capture_enrollments, capture_devices, payment_captures, merchant_categories |
 | space | `apps/api/src/modules/space` | spaces |
 | inventory | `apps/api/src/modules/inventory` | items, inventory_movements |
 | food | `apps/api/src/modules/food` | food_batches |
 | shopping | `apps/api/src/modules/shopping` | shopping_items |
 | files | `apps/api/src/modules/files` | files (+ S3 객체) |
+| events | `apps/api/src/core/events` | outbox_events, processed_events |
+| graph | `apps/api/src/core/graph` | entity_links (조회는 각 모듈 공개 메서드로) |
+| tasks | `apps/api/src/modules/tasks` | tasks |
+| calendar | `apps/api/src/modules/calendar` | calendar_events |
+| maintenance | `apps/api/src/modules/maintenance` | maintenance_rules, maintenance_histories |
+| subscription | `apps/api/src/modules/subscription` | subscriptions, subscription_payments |
 
 다른 모듈 데이터가 필요하면 그 모듈 서비스의 공개 메서드(`tx`를 받는)를 호출한다. 예: 장보기 구매 → `InventoryService.applyMovement`,
-`FoodService.createFromSource`, `FinanceService.createFromSource`. Phase 3부터 Outbox 이벤트로 교체한다.
+`FoodService.createFromSource`, `FinanceService.createFromSource`. 결과를 바로 보여줘야 하는 연동은 이 동기 호출을 유지하고,
+파생 연동(구독 결제 연결, 연결 정리, Phase 4 자동화)은 `EventsService.publish(tx, …)` + Consumer로 처리한다 (`docs/EVENT_SPEC.md`).
+이벤트를 내는 변경은 반드시 같은 트랜잭션에서 publish 하고, Consumer는 payload보다 원본의 현재 상태를 다시 읽어 멱등하게 만든다.
 
 ## 작업 완료 보고
 

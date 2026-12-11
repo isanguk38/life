@@ -36,14 +36,14 @@ interface ModuleManifest {
 | --- | --- | --- | --- |
 | dashboard | 홈 | – | available (core) |
 | finance | 재정 | – | available (P2) |
-| subscription | 구독 | finance | planned (P3) |
+| subscription | 구독 | finance | available (P3) |
 | space | 우리 집 | – | available (P2) |
 | inventory | 물건 | – | available (P2) |
 | food | 냉장고 | inventory | available (P2) |
 | shopping | 장보기 | inventory | available (P2) |
-| calendar | 일정 | – | planned (P3) |
-| tasks | 할 일 | – | planned (P3) |
-| maintenance | 유지보수 | calendar | planned (P3) |
+| calendar | 일정 | – | available (P3) |
+| tasks | 할 일 | – | available (P3) |
+| maintenance | 유지보수 | calendar | available (P3) |
 | automation | 자동화 | – | planned (P4) |
 | family | 가족 | – | planned (P5) |
 | qr | Life QR | inventory | planned (P5) |

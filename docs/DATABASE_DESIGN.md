@@ -68,7 +68,7 @@ workspaces 1──* audit_logs *──0..1 users   (actor)
 | --- | --- | --- |
 | financial_accounts | finance | 카드·통장 구분용. (workspace, name) unique, 보관(`archived_at`). 잔액은 관리하지 않음 (`opening_balance`는 미사용 0). 삭제 시 거래의 `account_id`는 NULL |
 | transaction_categories | finance | (workspace, kind, name) unique. 기본 카테고리는 첫 조회 시 `createMany skipDuplicates`로 생성 |
-| transactions | finance | `amount` BigInt > 0 + `currency`, `occurred_on` DATE, `source_type/source_id`(장보기 등 출처), `voided_at`(출처 취소 시 무효 표시, 삭제하지 않음) |
+| transactions | finance | `amount` BigInt > 0 + `currency`, `occurred_on` DATE, `source_type/source_id`(장보기·결제 알림 출처), `voided_at`(출처 취소 시 무효 표시, 삭제하지 않음), `merchant`(결제한 곳), `review_status`(CONFIRMED/PENDING, Phase 2.5) |
 | budgets | finance | 카테고리당 하나 (`category_id` unique), 월 예산 |
 | spaces | space | 자기 참조 트리(`parent_id`, onDelete Restrict), 최대 깊이 6, 자기 자신 부모 금지 CHECK |
 | items | inventory | 종류 ASSET/CONSUMABLE/FOOD, `quantity` ≥ 0 CHECK, `min_quantity`, `purchase_price` BigInt, `image_file_id`, `version`(낙관적 잠금) |
@@ -76,6 +76,10 @@ workspaces 1──* audit_logs *──0..1 users   (actor)
 | food_batches | food | 구매 단위 배치: `initial_quantity`, `quantity` ≤ initial CHECK, `discarded_quantity`, 보관, 소비기한, 개봉일, 상태 |
 | shopping_items | shopping | OPEN/PURCHASED, 구매 시 `purchase_amount`·`transaction_id`·`food_batch_id`·`stocked_quantity` 기록(취소 보정용) |
 | files | files | `storage_key` unique (`workspaces/{ws}/{id}`), MIME·크기·용도 |
+| capture_enrollments | finance (2.5) | 휴대폰 연결 1회용 코드. `code_hash` unique, `expires_at`(10분), `used_at`(조건부 updateMany로 1회) |
+| capture_devices | finance (2.5) | 수집 기기. `token_hash` unique(SHA-256), 등록 사용자, `last_seen_at`, `revoked_at` |
+| payment_captures | finance (2.5) | 수집한 알림 원본(마스킹)·결과. (workspace, `dedup_key`) unique, `status` CREATED/NO_AMOUNT/IGNORED/DISMISSED, `transaction_id` unique, `possible_duplicate_of_id`. CHECK: amount > 0, CREATED면 amount·kind 필수 |
+| merchant_categories | finance (2.5) | 결제한 곳 → 카테고리 기억. (workspace, merchant) unique, 카테고리 삭제 시 함께 삭제 |
 
 계획 대비 변경: `item_categories` → items.category 텍스트, `inventories`/`inventory_batches` → items.quantity + food_batches,
 `shopping_lists`+`shopping_list_items` → shopping_items 단일 목록, `item_histories` → inventory_movements + audit_logs.
@@ -88,18 +92,39 @@ workspaces 1──* audit_logs *──0..1 users   (actor)
 - **장소 트리**: 변경 시 `pg_advisory_xact_lock(hashtext('spaces:'+workspace))`로 Workspace 단위 직렬화 후 순환·깊이 검사.
 - **장보기 구매/취소**: `OPEN→PURCHASED` 조건부 갱신(0행 → `alreadyProcessed`), 취소는 `purchased_at` 일치 조건으로 한 번만.
 - 동시성 테스트: `apps/api/test/life-concurrency.e2e-spec.ts`.
+- **결제 알림 (2.5)**: 알림 1건 = 트랜잭션 1개(수집 기록 + 거래). 같은 알림 동시 전송은 `(workspace_id, dedup_key)` unique 위반으로 한쪽 트랜잭션 전체가 롤백된다.
+  사람이 알림 거래를 삭제하면 수집 기록을 `DISMISSED`·`transaction_id=NULL`로 바꿔 재전송 시 다시 만들지 않는다. 테스트: `apps/api/test/capture.e2e-spec.ts`.
 
-## 5. 이후 Phase 테이블 (예정)
+## 5. Phase 3 테이블 (구현됨)
+
+| 테이블 | 소유 모듈 | 핵심 |
+| --- | --- | --- |
+| outbox_events | core/events | 도메인 이벤트 봉투 + status(PENDING/PROCESSING/PROCESSED/DEAD), attempts, next_attempt_at, locked_at. `(status, next_attempt_at)` 인덱스 |
+| processed_events | core/events | `(consumer, event_id)` PK — Consumer 멱등 처리 기록 (Workspace FK 없음, 이벤트 id로만) |
+| entity_links | core/graph | `(workspace_id, source_type, source_id, relation, target_type, target_id)` unique, 양방향 조회 인덱스 |
+| tasks | tasks | 마감일(DATE), 우선순위, 담당자, 반복(열거형), 완료자·완료 시각, `previous_id` unique(반복 1회) |
+| calendar_events | calendar | 시작·끝 날짜 + 선택 시각(HH:MM), 반복·반복 종료일. 회차는 저장하지 않고 조회 시 펼침 |
+| maintenance_rules | maintenance | 주기(단위·횟수), 기준(COMPLETION/FIXED), next_due_on, last_done_on, version, archived_at. `(workspace_id, name)` unique |
+| maintenance_histories | maintenance | 완료일, 메모, 비용·통화, 만든 거래 id |
+| subscriptions | subscription | 이름 unique, merchant, 금액(BigInt)·통화, 주기, 결제일·결제 월, 카테고리, 상태 |
+| subscription_payments | subscription | 거래 1건 = 결제 1건 (`transaction_id` unique), 결제일, 금액 |
+
+CHECK 제약: 유지보수 주기 1~365, 비용·구독 금액 > 0, 결제일 1~31, 연간이면 결제 월 1~12·월간이면 NULL, 일정 끝 ≥ 시작, 시각 형식, 할 일 `DONE ⇔ completed_at`, outbox attempts ≥ 0.
+
+### 5.1 Phase 3 정합성 규칙
+
+- **이벤트**: 도메인 변경과 같은 트랜잭션에서 outbox INSERT. Consumer는 자기 트랜잭션에서 processed_events를 먼저 넣고 처리 → 실패하면 함께 롤백 (EVENT_SPEC §2).
+- **할 일 완료**: `UPDATE tasks SET status='DONE' WHERE id=? AND status='OPEN'` → 0행이면 `alreadyDone`. 다음 할 일은 같은 트랜잭션, `previous_id` unique로 한 번 더 보장.
+- **유지보수 완료**: `WHERE version = ?` 조건부 갱신 → 동시 완료는 1건만 성공, 나머지 409.
+- **Life Graph**: 연결 생성 시 양쪽 엔티티 존재·동일 Workspace를 소유 모듈 서비스의 공개 메서드로 검증한다 (다른 모듈 테이블 직접 조회 안 함). 엔티티 삭제 이벤트 수신 시 링크 정리.
+  사람이 만든 `related`는 (종류:id) 정렬 순으로 저장해 A↔B 중복을 막는다. 자동 연결(`pays`)은 `created_by_id = NULL`.
+- **구독 결제**: Consumer가 거래의 현재 상태를 읽어 연결·갱신·해제 (이벤트 순서 무관). 결제일은 저장하지 않고 규칙으로 계산.
+- 의도적으로 만들지 않은 테이블: recurrence_rules(열거형으로 충분), task_histories(감사 로그로 대체), idempotency_keys(조건부 갱신·unique로 해결).
+
+## 6. 이후 Phase 테이블 (예정)
 
 | Phase | 테이블 |
 | --- | --- |
-| 3 | entity_links, outbox_events, processed_events, calendar_events, recurrence_rules, tasks, task_histories, maintenance_rules, maintenance_histories, subscriptions, subscription_payments, idempotency_keys |
 | 4 | automation_rules, automation_runs, automation_run_steps, notifications, notification_preferences |
 | 5 | qr_codes, qr_access_logs, push_subscriptions |
 | 6 | health_records, workout_records, vehicles, vehicle_maintenances, documents, document_versions, space_layouts, custom_module_definitions |
-
-### 5.1 Phase 3 Life Graph
-
-- `entity_links(workspace_id, source_type, source_id, target_type, target_id, relation, created_by, created_at)`,
-  `(workspace_id, source_type, source_id, relation, target_type, target_id)` unique.
-- 연결 생성 시 양쪽 엔티티 존재·동일 Workspace를 각 모듈 서비스로 검증한다. 엔티티 삭제 이벤트 수신 시 링크 정리.

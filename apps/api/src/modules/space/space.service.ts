@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { AuditService } from '../../core/audit/audit.service';
+import { EventsService } from '../../core/events/events.service';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 
 const toDto = (s: Space): SpaceDto => ({ id: s.id, parentId: s.parentId, name: s.name, kind: s.kind, sortOrder: s.sortOrder });
@@ -28,6 +29,7 @@ export class SpaceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: EventsService,
   ) {}
 
   private lock(tx: Tx, workspaceId: string) {
@@ -133,6 +135,25 @@ export class SpaceService {
         entityId: id,
         metadata: { name: space.name },
       });
+      await this.events.publish(tx, member.workspaceId, 'space.deleted', { type: 'space', id }, { spaceId: id }, { actor: { type: 'user', id: member.userId } });
     });
+  }
+
+  /* ───────── Life Graph·통합 검색용 공개 메서드 ───────── */
+
+  async summaries(workspaceId: string, ids: string[]): Promise<Map<string, { id: string; title: string; subtitle: string | null }>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.space.findMany({ where: { workspaceId, id: { in: ids } }, select: { id: true, name: true, parent: { select: { name: true } } } });
+    return new Map(rows.map((r) => [r.id, { id: r.id, title: r.name, subtitle: r.parent?.name ?? null }]));
+  }
+
+  async search(workspaceId: string, q: string, limit: number): Promise<{ id: string; title: string; subtitle: string | null }[]> {
+    const rows = await this.prisma.space.findMany({
+      where: { workspaceId, name: { contains: q, mode: 'insensitive' } },
+      orderBy: { name: 'asc' },
+      take: limit,
+      select: { id: true, name: true, parent: { select: { name: true } } },
+    });
+    return rows.map((r) => ({ id: r.id, title: r.name, subtitle: r.parent?.name ?? null }));
   }
 }

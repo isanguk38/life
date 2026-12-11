@@ -1,6 +1,6 @@
 'use client';
 
-import { Archive, ArchiveRestore, Plus, Receipt, Settings2, Trash2, Wallet } from 'lucide-react';
+import { Archive, ArchiveRestore, BellRing, Plus, Receipt, Settings2, Trash2, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -32,7 +32,19 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Badge } from '@/components/ui/misc';
 import { EmptyState, ErrorState } from '@/components/ui/states';
-import { useAccounts, useCategories, useCategoryMutations, useDeleteAccount, useDeleteTransaction, useFinanceSummary, useSaveAccount, useSaveTransaction, useTransactions } from '@/lib/life-queries';
+import {
+  useAccounts,
+  useCategories,
+  useCategoryMutations,
+  useDeleteAccount,
+  useDeleteTransaction,
+  useFinanceSummary,
+  useMerchants,
+  useSaveAccount,
+  useSaveTransaction,
+  useTransactions,
+} from '@/lib/life-queries';
+import { CaptureSection } from './capture-section';
 import { cn } from '@/lib/utils';
 
 export function FinancePage() {
@@ -41,6 +53,7 @@ export function FinancePage() {
   const [month, setMonth] = useState(current);
   const [editing, setEditing] = useState<TransactionDto | 'new' | null>(null);
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(false);
   const writable = can('data.write');
 
   return (
@@ -60,11 +73,13 @@ export function FinancePage() {
         }
       />
       <SummaryStats month={month} />
+      <PendingBanner month={month} reviewOnly={reviewOnly} onToggle={() => setReviewOnly((v) => !v)} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <TransactionList month={month} onEdit={writable ? setEditing : undefined} />
+        <TransactionList month={month} review={reviewOnly} onEdit={writable ? setEditing : undefined} />
         <div className="flex flex-col gap-6">
           <CategoryBreakdown month={month} onManage={writable ? () => setBudgetOpen(true) : undefined} />
           <Accounts month={month} writable={writable} />
+          <CaptureSection writable={writable} />
         </div>
       </div>
       {editing && <TransactionDialog transaction={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
@@ -104,10 +119,38 @@ function SummaryStats({ month }: { month: string }) {
   );
 }
 
-function TransactionList({ month, onEdit }: { month: string; onEdit?: (t: TransactionDto) => void }) {
+/** 결제 알림으로 들어와 아직 확인하지 않은 거래 안내 (월 무관) */
+function PendingBanner({ month, reviewOnly, onToggle }: { month: string; reviewOnly: boolean; onToggle: () => void }) {
+  const { workspace } = useWorkspaceContext();
+  const { data } = useFinanceSummary(workspace.id, month);
+  const count = data?.pendingReviewCount ?? 0;
+  if (!count && !reviewOnly) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning-soft px-4 py-3" role="status">
+      <BellRing className="size-4 shrink-0 text-warning" aria-hidden />
+      <p className="min-w-0 flex-1 text-sm">
+        {count ? (
+          <>
+            결제 알림으로 들어온 <strong>확인 전 거래 {count}건</strong>이 있습니다. 결제한 곳과 카테고리를 확인하세요.
+          </>
+        ) : (
+          '확인 전 거래를 모두 확인했습니다.'
+        )}
+      </p>
+      <Button size="sm" variant={reviewOnly ? 'secondary' : 'primary'} onClick={onToggle}>
+        {reviewOnly ? '전체 거래 보기' : '확인하기'}
+      </Button>
+    </div>
+  );
+}
+
+/** 결제 알림 거래가 아닌 다른 모듈(장보기 등)이 만든 거래는 그 모듈에서만 취소한다 */
+const isManaged = (t: TransactionDto) => Boolean(t.sourceType) && t.sourceType !== 'notification';
+
+function TransactionList({ month, review, onEdit }: { month: string; review: boolean; onEdit?: (t: TransactionDto) => void }) {
   const { workspace } = useWorkspaceContext();
   const [kind, setKind] = useState<TransactionKind | ''>('');
-  const query = useTransactions(workspace.id, { month, kind: kind || undefined });
+  const query = useTransactions(workspace.id, review ? { review: 'PENDING', kind: kind || undefined } : { month, kind: kind || undefined });
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const groups = useMemo(() => {
     const map = new Map<string, TransactionDto[]>();
@@ -119,7 +162,7 @@ function TransactionList({ month, onEdit }: { month: string; onEdit?: (t: Transa
     <section aria-labelledby="tx-title" className="min-w-0">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id="tx-title" className="text-heading">
-          거래 내역
+          {review ? '확인 전 거래' : '거래 내역'}
         </h2>
         <Select value={kind} onChange={(e) => setKind(e.target.value as TransactionKind | '')} className="h-8 w-28 text-[13px]" aria-label="종류 필터">
           <option value="">전체</option>
@@ -132,7 +175,11 @@ function TransactionList({ month, onEdit }: { month: string; onEdit?: (t: Transa
       ) : query.error ? (
         <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
       ) : !items.length ? (
-        <EmptyState icon={Receipt} title="이 달의 거래가 없습니다" description={onEdit ? '거래 기록 버튼으로 수입·지출을 남기세요.' : undefined} />
+        <EmptyState
+          icon={Receipt}
+          title={review ? '확인할 거래가 없습니다' : '이 달의 거래가 없습니다'}
+          description={review ? undefined : onEdit ? '거래 기록 버튼으로 수입·지출을 남기세요.' : undefined}
+        />
       ) : (
         <div className="flex flex-col gap-4">
           {groups.map(([date, txs]) => (
@@ -140,7 +187,8 @@ function TransactionList({ month, onEdit }: { month: string; onEdit?: (t: Transa
               <p className="mb-1.5 text-caption text-fg-subtle">{shortDate(date)}</p>
               <ListBox>
                 {txs.map((t) => {
-                  const managed = Boolean(t.sourceType);
+                  const managed = isManaged(t);
+                  const pending = t.reviewStatus === 'PENDING';
                   const clickable = onEdit && !managed && !t.voided;
                   const Row = clickable ? 'button' : 'div';
                   return (
@@ -151,12 +199,17 @@ function TransactionList({ month, onEdit }: { month: string; onEdit?: (t: Transa
                       >
                         <span className="min-w-0 flex-1">
                           <span className={cn('flex items-center gap-1.5 text-sm font-medium', t.voided && 'text-fg-subtle line-through')}>
-                            {t.categoryName ?? '미분류'}
+                            {t.merchant ?? t.categoryName ?? '미분류'}
                             {managed && <Badge>장보기</Badge>}
+                            {pending && <Badge tone="warning">확인 전</Badge>}
+                            {t.capture?.possibleDuplicate && <Badge tone="danger">중복 의심</Badge>}
+                            {t.capture?.isCancel && <Badge>취소·환불</Badge>}
                             {t.voided && <Badge tone="warning">취소됨</Badge>}
                           </span>
                           <span className="block truncate text-[12px] text-fg-muted">
-                            {[t.memo, t.accountName].filter(Boolean).join(' · ') || ' '}
+                            {[t.merchant ? (t.categoryName ?? '미분류') : null, t.memo, t.accountName, t.capture ? `${t.capture.appName} 알림` : null]
+                              .filter(Boolean)
+                              .join(' · ') || ' '}
                           </span>
                         </span>
                         <Money
@@ -397,6 +450,8 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
   const accounts = useAccounts(workspace.id);
   const save = useSaveTransaction(workspace.id);
   const remove = useDeleteTransaction(workspace.id);
+  const merchants = useMerchants(workspace.id);
+  const pending = transaction?.reviewStatus === 'PENDING';
 
   const [kind, setKind] = useState<TransactionKind>(transaction?.kind ?? defaultKind);
   const [amount, setAmount] = useState(moneyToInput(transaction?.amount));
@@ -404,10 +459,19 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
   const [categoryId, setCategoryId] = useState(transaction?.categoryId ?? '');
   const [accountId, setAccountId] = useState(transaction?.accountId ?? '');
   const [memo, setMemo] = useState(transaction?.memo ?? '');
+  const [merchant, setMerchant] = useState(transaction?.merchant ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const kindCategories = (categories.data ?? []).filter((c) => c.kind === kind);
   const usableAccounts = (accounts.data ?? []).filter((a) => !a.archived || a.id === transaction?.accountId);
+
+  /** 이전에 같은 곳을 어떤 카테고리로 정했는지 기억해 두었다가 비어 있으면 채운다 */
+  const onMerchantChange = (value: string) => {
+    setMerchant(value);
+    if (categoryId) return;
+    const known = merchants.data?.find((m) => m.merchant === value.trim());
+    if (known && kindCategories.some((c) => c.id === known.categoryId)) setCategoryId(known.categoryId);
+  };
 
   const submit = () => {
     const minor = parseMoneyInput(amount, workspace.currency);
@@ -421,10 +485,12 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
         categoryId: categoryId || null,
         accountId: accountId || null,
         memo: memo.trim() || null,
+        merchant: merchant.trim() || null,
+        ...(pending ? { confirm: true as const } : {}),
       },
       {
         onSuccess: () => {
-          toast.success(transaction ? '거래를 수정했습니다' : `${kind === 'EXPENSE' ? '지출' : '수입'}을 기록했습니다`);
+          toast.success(pending ? '확인했습니다' : transaction ? '거래를 수정했습니다' : `${kind === 'EXPENSE' ? '지출' : '수입'}을 기록했습니다`);
           onClose();
         },
         onError: (e) => setErrors({ form: errMsg(e, '저장하지 못했습니다') }),
@@ -435,7 +501,7 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent
-        title={transaction ? '거래 수정' : '거래 기록'}
+        title={pending ? '결제 알림 확인' : transaction ? '거래 수정' : '거래 기록'}
         footer={
           <>
             {transaction && (
@@ -444,7 +510,7 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
                 className="mr-auto"
                 loading={remove.isPending}
                 onClick={() => {
-                  if (!confirm('이 거래를 삭제할까요?')) return;
+                  if (!confirm(pending ? '중복이거나 필요 없는 알림이면 삭제하세요. 같은 알림이 다시 와도 다시 등록하지 않습니다. 삭제할까요?' : '이 거래를 삭제할까요?')) return;
                   remove.mutate(transaction.id, {
                     onSuccess: () => (toast.success('삭제했습니다'), onClose()),
                     onError: (e) => toast.error(errMsg(e, '삭제하지 못했습니다')),
@@ -458,12 +524,25 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
               취소
             </Button>
             <Button onClick={submit} loading={save.isPending}>
-              저장
+              {pending ? '확인' : '저장'}
             </Button>
           </>
         }
       >
         <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), submit())}>
+          {transaction?.capture && (
+            <div className="rounded-md bg-surface-2 px-3 py-2.5 text-[13px]">
+              <p className="mb-1 flex items-center gap-1.5 font-medium">
+                {transaction.capture.appName} 알림
+                {transaction.capture.possibleDuplicate && <Badge tone="danger">중복 의심</Badge>}
+                {transaction.capture.isCancel && <Badge>취소·환불</Badge>}
+              </p>
+              <p className="whitespace-pre-line break-words text-fg-muted">{transaction.capture.text}</p>
+              {transaction.capture.possibleDuplicate && (
+                <p className="mt-1.5 text-[12px] text-fg-subtle">같은 금액이 2분 안에 다른 알림으로도 들어왔습니다. 같은 결제라면 하나를 삭제하세요.</p>
+              )}
+            </div>
+          )}
           <div role="radiogroup" aria-label="종류" className="grid grid-cols-2 gap-1 rounded-md bg-surface-2 p-1">
             {(['EXPENSE', 'INCOME'] as const).map((k) => (
               <button
@@ -482,7 +561,7 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
             ))}
           </div>
           <Field label="금액" error={errors.amount}>
-            {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} autoFocus placeholder="0" />}
+            {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} autoFocus={!pending} placeholder="0" />}
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="날짜">{(p) => <Input {...p} type="date" value={occurredOn} max={today} onChange={(e) => setOccurredOn(e.target.value)} required />}</Field>
@@ -509,6 +588,16 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
                   </option>
                 ))}
               </Select>
+            )}
+          </Field>
+          <Field label="결제한 곳" hint={merchants.data?.length ? '전에 입력한 곳을 고르면 카테고리를 자동으로 채웁니다' : undefined}>
+            {(p) => (
+              <>
+                <Input {...p} value={merchant} onChange={(e) => onMerchantChange(e.target.value)} maxLength={60} placeholder="예: 스타벅스, 관리비" list="merchant-options" autoComplete="off" autoFocus={pending} />
+                <datalist id="merchant-options">
+                  {merchants.data?.map((m) => <option key={m.merchant} value={m.merchant} />)}
+                </datalist>
+              </>
             )}
           </Field>
           <Field label="메모">{(p) => <Input {...p} value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={200} placeholder="예: 점심, 관리비" />}</Field>

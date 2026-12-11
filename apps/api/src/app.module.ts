@@ -9,6 +9,11 @@ import { AuthController } from './core/auth/auth.controller';
 import { AuthGuard } from './core/auth/auth.guard';
 import { AuthService } from './core/auth/auth.service';
 import { CsrfGuard } from './core/auth/csrf.guard';
+import { EventsService } from './core/events/events.service';
+import { OutboxProcessor } from './core/events/outbox.processor';
+import { GraphController } from './core/graph/graph.controller';
+import { GraphService } from './core/graph/graph.service';
+import { LinksService } from './core/graph/links.service';
 import { PasswordService } from './core/auth/password.service';
 import { SessionService } from './core/auth/session.service';
 import { HealthController } from './core/health/health.controller';
@@ -26,24 +31,37 @@ import {
 import { WorkspacesService } from './core/workspace/workspaces.service';
 import { env, isProduction } from './infrastructure/env';
 import { PrismaModule } from './infrastructure/prisma.service';
+import { CalendarController } from './modules/calendar/calendar.controller';
+import { CalendarService } from './modules/calendar/calendar.service';
 import { DashboardController } from './modules/dashboard/dashboard.controller';
 import { DashboardService } from './modules/dashboard/dashboard.service';
 import { FilesController } from './modules/files/files.controller';
 import { FilesService } from './modules/files/files.service';
 import { StorageService } from './modules/files/storage.service';
+import { CaptureDeviceGuard } from './modules/finance/capture-device.guard';
+import { CaptureDeviceController, CaptureManageController } from './modules/finance/capture.controller';
+import { CaptureService } from './modules/finance/capture.service';
 import { FinanceController } from './modules/finance/finance.controller';
 import { FinanceService } from './modules/finance/finance.service';
 import { FoodController } from './modules/food/food.controller';
 import { FoodService } from './modules/food/food.service';
 import { InventoryController } from './modules/inventory/inventory.controller';
 import { InventoryService } from './modules/inventory/inventory.service';
+import { MaintenanceController } from './modules/maintenance/maintenance.controller';
+import { MaintenanceService } from './modules/maintenance/maintenance.service';
 import { ShoppingController } from './modules/shopping/shopping.controller';
 import { ShoppingService } from './modules/shopping/shopping.service';
 import { SpaceController } from './modules/space/space.controller';
 import { SpaceService } from './modules/space/space.service';
+import { SubscriptionController } from './modules/subscription/subscription.controller';
+import { SubscriptionService } from './modules/subscription/subscription.service';
+import { TasksController } from './modules/tasks/tasks.controller';
+import { TasksService } from './modules/tasks/tasks.service';
 
 /**
  * Phase 1: core 시스템 + dashboard 모듈. Phase 2: finance, space, inventory, food, shopping, files.
+ * Phase 2.5: finance 결제 알림 수집 (capture).
+ * Phase 3: 도메인 이벤트(Outbox)·Life Graph·통합 검색 + tasks, calendar, maintenance, subscription.
  * 도메인 모듈이 늘어나면 core/* 와 modules/* 를 각각 Nest 모듈로 묶어 분리한다.
  */
 @Module({
@@ -87,10 +105,17 @@ import { SpaceService } from './modules/space/space.service';
     DashboardController,
     FilesController,
     FinanceController,
+    CaptureManageController,
+    CaptureDeviceController,
     SpaceController,
     InventoryController,
     FoodController,
     ShoppingController,
+    TasksController,
+    CalendarController,
+    MaintenanceController,
+    SubscriptionController,
+    GraphController,
   ],
   providers: [
     // 전역 가드 순서: Rate limit → CSRF → 인증
@@ -108,6 +133,8 @@ import { SpaceService } from './modules/space/space.service';
     WorkspaceGuard,
     ModuleRegistryService,
     DashboardService,
+    CaptureService,
+    CaptureDeviceGuard,
     StorageService,
     FilesService,
     FinanceService,
@@ -115,6 +142,14 @@ import { SpaceService } from './modules/space/space.service';
     InventoryService,
     FoodService,
     ShoppingService,
+    EventsService,
+    OutboxProcessor,
+    LinksService,
+    TasksService,
+    MaintenanceService,
+    SubscriptionService,
+    CalendarService,
+    GraphService,
   ],
 })
 export class AppModule {}

@@ -1,8 +1,9 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { forwardRef, useMemo, type InputHTMLAttributes, type ReactNode } from 'react';
-import { budgetState, expiryState, formatMoney, previousMonth, todayIn } from '@life-os/contracts';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { forwardRef, useEffect, useMemo, type InputHTMLAttributes, type ReactNode } from 'react';
+import { budgetState, ENTITY_META, expiryState, formatMoney, previousMonth, todayIn, type EntityType } from '@life-os/contracts';
 import { useWorkspaceContext } from '@/components/shell/workspace-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
@@ -155,4 +156,37 @@ export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
 /** 구분선 있는 목록 컨테이너 */
 export function ListBox({ children, className }: { children: ReactNode; className?: string }) {
   return <ul className={cn('divide-y divide-border rounded-md border border-border bg-surface', className)}>{children}</ul>;
+}
+
+/**
+ * 다른 화면(검색·연결)에서 `?open=<id>`로 들어오면 그 항목을 한 번 연다. 연 뒤에는 주소에서 지운다.
+ */
+export function useOpenParam(onOpen: (id: string) => void, ready: boolean): void {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const id = params.get('open');
+  useEffect(() => {
+    if (!id || !ready) return;
+    onOpen(id);
+    router.replace(pathname, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 주소의 id가 바뀔 때만
+  }, [id, ready]);
+}
+
+/** 'YYYY-MM-DD' 기준 남은 일수 표시 */
+export function dueLabel(date: string, today: string): { text: string; tone: 'danger' | 'warning' | 'neutral' } {
+  const diff = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  if (diff < 0) return { text: `${-diff}일 지남`, tone: 'danger' };
+  if (diff === 0) return { text: '오늘', tone: 'warning' };
+  if (diff === 1) return { text: '내일', tone: 'neutral' };
+  return { text: diff <= 7 ? `${diff}일 남음` : shortDate(date), tone: 'neutral' };
+}
+
+/** 엔티티 화면 주소 (검색·연결에서 이동). 물건은 ?item=, 할 일·일정·유지보수·구독은 ?open=으로 바로 연다 */
+export function entityHref(base: string, type: EntityType, id: string): string {
+  const mod = ENTITY_META[type].module;
+  if (type === 'item') return `${base}/m/inventory?item=${id}`;
+  if (type === 'transaction' || type === 'space') return `${base}/m/${mod}`;
+  return `${base}/m/${mod}?open=${id}`;
 }

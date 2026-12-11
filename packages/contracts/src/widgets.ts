@@ -84,12 +84,24 @@ export const WIDGET_REGISTRY: readonly WidgetManifest[] = [
     type: 'shopping.list', moduleKey: 'shopping', title: '장보기 목록', description: '살 것 목록과 바로 체크',
     status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
   },
+  {
+    type: 'calendar.today', moduleKey: 'calendar', title: '오늘의 일정', description: '오늘 일정과 할 일 마감·유지보수·결제',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
+  {
+    type: 'tasks.today', moduleKey: 'tasks', title: '오늘의 할 일', description: '오늘까지 마감인 할 일과 바로 완료',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
+  {
+    type: 'subscription.upcoming', moduleKey: 'subscription', title: '예정된 정기결제', description: '2주 안 결제 예정과 월 합계',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
+  {
+    type: 'maintenance.upcoming', moduleKey: 'maintenance', title: '유지보수 예정', description: '지났거나 2주 안에 할 관리',
+    status: 'available', defaultSize: { lg: sz(4, 4), sm: sz(2, 4) }, minSize: { lg: sz(3, 3), sm: sz(2, 3) }, singleton: true,
+  },
   ...(
     [
-      ['calendar.today', 'calendar', '오늘의 일정'],
-      ['tasks.today', 'tasks', '오늘의 할 일'],
-      ['subscription.upcoming', 'subscription', '예정된 정기결제'],
-      ['maintenance.upcoming', 'maintenance', '유지보수 예정'],
       ['automation.runs', 'automation', '자동화 실행 현황'],
       ['tasks.goals', 'tasks', '목표 진행률'],
     ] as const

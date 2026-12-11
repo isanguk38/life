@@ -35,6 +35,9 @@ export const listLimitSchema = z.coerce.number().int().min(1).max(100).default(5
 
 /* ───────────── Finance ───────────── */
 
+export const ReviewStatuses = ['CONFIRMED', 'PENDING'] as const;
+export type ReviewStatus = (typeof ReviewStatuses)[number];
+
 export const TransactionKinds = ['INCOME', 'EXPENSE'] as const;
 export const transactionKindSchema = z.enum(TransactionKinds);
 export type TransactionKind = z.infer<typeof transactionKindSchema>;
@@ -100,10 +103,15 @@ export const createTransactionSchema = z.object({
   accountId: z.string().uuid().nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
   memo: optionalText(200),
+  /** 결제한 곳 (가맹점) */
+  merchant: optionalText(60),
 });
 export type CreateTransactionInput = z.input<typeof createTransactionSchema>;
 
-export const updateTransactionSchema = createTransactionSchema.partial();
+export const updateTransactionSchema = createTransactionSchema.partial().extend({
+  /** 결제 알림으로 등록된 '확인 전' 거래를 확인 완료로 바꾼다 */
+  confirm: z.literal(true).optional(),
+});
 export type UpdateTransactionInput = z.input<typeof updateTransactionSchema>;
 
 export const transactionQuerySchema = z.object({
@@ -111,6 +119,8 @@ export const transactionQuerySchema = z.object({
   kind: transactionKindSchema.optional(),
   categoryId: z.string().uuid().optional(),
   accountId: z.string().uuid().optional(),
+  /** PENDING: 확인 전 거래만 (월 무관) */
+  review: z.enum(['PENDING']).optional(),
   limit: listLimitSchema,
   cursor: z.string().max(200).optional(),
 });
@@ -127,7 +137,11 @@ export interface TransactionDto {
   categoryId: string | null;
   categoryName: string | null;
   memo: string | null;
-  /** 다른 모듈이 만든 거래면 출처 (예: shopping_item) — 해당 모듈에서만 취소 가능 */
+  merchant: string | null;
+  reviewStatus: ReviewStatus;
+  /** 결제 알림으로 만든 거래의 원본 정보 */
+  capture: { appName: string; text: string; isCancel: boolean; possibleDuplicate: boolean } | null;
+  /** 다른 모듈이 만든 거래면 출처 (예: shopping_item, notification). shopping_item은 해당 모듈에서만 취소 가능 */
   sourceType: string | null;
   sourceId: string | null;
   voided: boolean;
@@ -157,6 +171,8 @@ export interface FinanceSummaryDto {
   /** 이번 달 계정(카드·통장)별 수입·지출 합계. 잔액은 관리하지 않는다 (거래가 있는 계정만) */
   byAccount: { accountId: string; income: number; expense: number }[];
   totalBudget: number;
+  /** 확인 전 거래 수 (월 무관) */
+  pendingReviewCount: number;
 }
 
 /* ───────────── Space ───────────── */

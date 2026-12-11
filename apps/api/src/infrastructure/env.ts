@@ -20,6 +20,13 @@ const envSchema = z.object({
   S3_BUCKET: z.string().min(3).max(63).default('lifeos'),
   S3_ACCESS_KEY: z.string().min(1).optional(),
   S3_SECRET_KEY: z.string().min(1).optional(),
+  /**
+   * 도메인 이벤트 워커. inline: API 프로세스 안에서 Outbox를 처리 (기본), off: 처리하지 않음 (별도 워커 프로세스·테스트에서 사용)
+   * 여러 프로세스가 동시에 돌아도 FOR UPDATE SKIP LOCKED로 같은 이벤트를 나눠 가지지 않는다.
+   */
+  OUTBOX_WORKER: z.enum(['inline', 'off']).default('inline'),
+  /** Outbox 확인 간격 (밀리초) */
+  OUTBOX_POLL_MS: z.coerce.number().int().min(100).default(1000),
 });
 
 export type Env = z.infer<typeof envSchema>;

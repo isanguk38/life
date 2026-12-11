@@ -12,6 +12,7 @@ import { ModuleIcon } from '@/lib/icons';
 import { useActivity } from '@/lib/queries';
 import { formatLongDate, greeting, hourIn, relativeTime } from '@/lib/utils';
 import { LIFE_WIDGET_COMPONENTS } from './life-widgets';
+import { CONNECTED_WIDGET_COMPONENTS } from './connected-widgets';
 
 function WelcomeWidget() {
   const { me, workspace } = useWorkspaceContext();
@@ -118,8 +119,16 @@ function ActivityWidget() {
         <li key={item.id} className="flex items-start gap-3 border-b border-border py-2.5 last:border-0">
           <span className="mt-2 size-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
           <span className="min-w-0 flex-1 text-[13px] leading-5">
-            <span className="font-medium">{item.actorName ?? '탈퇴한 사용자'}</span>
-            <span className="text-fg-muted">님이 {describeActivity(item)}</span>
+            {item.metadata.automatic ? (
+              <span className="text-fg-muted">
+                <span className="font-medium text-fg">자동</span>으로 {describeActivity(item)}
+              </span>
+            ) : (
+              <>
+                <span className="font-medium">{item.actorName ?? '탈퇴한 사용자'}</span>
+                <span className="text-fg-muted">님이 {describeActivity(item)}</span>
+              </>
+            )}
           </span>
           <time dateTime={item.createdAt} className="shrink-0 text-[12px] text-fg-subtle tabular">
             {relativeTime(item.createdAt)}
@@ -136,5 +145,6 @@ export const WIDGET_COMPONENTS: Partial<Record<WidgetType, () => React.ReactElem
   'core.modules': ModulesWidget,
   'core.activity': ActivityWidget,
   ...LIFE_WIDGET_COMPONENTS,
+  ...CONNECTED_WIDGET_COMPONENTS,
 };
 

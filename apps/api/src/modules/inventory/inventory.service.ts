@@ -18,6 +18,7 @@ import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { decodeCursor, encodeCursor, fromDbDate, money, toDbDateOrNull } from '../../common/values';
 import { AuditService } from '../../core/audit/audit.service';
+import { EventsService } from '../../core/events/events.service';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { FilesService } from '../files/files.service';
@@ -61,6 +62,7 @@ export class InventoryService {
     private readonly workspaces: WorkspacesService,
     private readonly spaces: SpaceService,
     private readonly files: FilesService,
+    private readonly events: EventsService,
   ) {}
 
   private async toDtos(workspaceId: string, items: Item[]): Promise<ItemDto[]> {
@@ -345,6 +347,7 @@ export class InventoryService {
         entityId: id,
         metadata: { name: existing.name },
       });
+      await this.events.publish(tx, member.workspaceId, 'item.deleted', { type: 'item', id }, { itemId: id }, { actor: { type: 'user', id: member.userId } });
       return keys;
     });
     await this.files.removeObjects(removedKeys);
@@ -379,4 +382,22 @@ export class InventoryService {
     return dto!;
   }
 
+
+  /* ───────── Life Graph·통합 검색용 공개 메서드 ───────── */
+
+  async summaries(workspaceId: string, ids: string[]): Promise<Map<string, { id: string; title: string; subtitle: string | null }>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.item.findMany({ where: { workspaceId, id: { in: ids } }, select: { id: true, name: true, quantity: true, unit: true } });
+    return new Map(rows.map((r) => [r.id, { id: r.id, title: r.name, subtitle: `${r.quantity}${r.unit}` }]));
+  }
+
+  async search(workspaceId: string, q: string, limit: number): Promise<{ id: string; title: string; subtitle: string | null }[]> {
+    const rows = await this.prisma.item.findMany({
+      where: { workspaceId, OR: [{ name: { contains: q, mode: 'insensitive' } }, { category: { contains: q, mode: 'insensitive' } }, { memo: { contains: q, mode: 'insensitive' } }] },
+      orderBy: { updatedAt: 'desc' },
+      take: limit,
+      select: { id: true, name: true, quantity: true, unit: true, space: { select: { name: true } } },
+    });
+    return rows.map((r) => ({ id: r.id, title: r.name, subtitle: [`${r.quantity}${r.unit}`, r.space?.name].filter(Boolean).join(' · ') }));
+  }
 }

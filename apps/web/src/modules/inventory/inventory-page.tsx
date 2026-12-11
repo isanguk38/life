@@ -16,6 +16,7 @@ import { errMsg, ListBox, ModuleHeader, Money, MoneyInput, moneyToInput, RowsSke
 import { useWorkspaceContext } from '@/components/shell/workspace-context';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { LinksPanel } from '@/components/life/links-panel';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Badge, Switch } from '@/components/ui/misc';
 import { EmptyState, ErrorState } from '@/components/ui/states';
@@ -271,6 +272,10 @@ function ItemSheet({ id, onClose, onEdit }: { id: string; onClose: () => void; o
                 </ol>
               )}
             </section>
+
+            <div className="border-t border-border pt-4">
+              <LinksPanel entity={{ type: 'item', id: item.id }} writable={writable} />
+            </div>
 
             {writable && (
               <div className="flex justify-between gap-2 border-t border-border pt-4">

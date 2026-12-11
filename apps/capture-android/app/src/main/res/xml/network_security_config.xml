@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  집 안 PC(예: http://192.168.0.10:8080)에서 돌리는 Life OS에 연결할 수 있도록 평문 HTTP를 허용한다.
+  인터넷에 공개된 서버라면 반드시 HTTPS 주소를 쓴다 (기기 토큰이 평문으로 전송되지 않도록).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

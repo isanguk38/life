@@ -20,7 +20,7 @@ export async function createApp(): Promise<{ app: INestApplication; prisma: Pris
 /** 모듈 카탈로그·마이그레이션 테이블을 제외한 모든 데이터 삭제 */
 export async function resetDb(prisma: PrismaService): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE audit_logs, dashboard_widgets, dashboards, workspace_modules, workspace_invitations, workspace_members, sessions, workspaces, users CASCADE',
+    'TRUNCATE TABLE processed_events, audit_logs, dashboard_widgets, dashboards, workspace_modules, workspace_invitations, workspace_members, sessions, workspaces, users CASCADE',
   );
 }
 

@@ -24,7 +24,7 @@
 
 전체 목록: `packages/contracts/src/errors.ts`.
 
-## 엔드포인트 (Phase 1~2)
+## 엔드포인트 (Phase 1~3)
 
 ### Auth
 
@@ -98,8 +98,25 @@
 | GET/POST | `/finance/categories` | 카테고리 (첫 조회 시 기본 카테고리 생성) |
 | PATCH/DELETE | `/finance/categories/:id` | 이름 변경 / 삭제 (거래는 미분류로) |
 | PUT/DELETE | `/finance/budgets/:categoryId` | 월 예산 설정 / 해제 |
-| GET | `/finance/transactions?month&kind&categoryId&accountId&limit&cursor` | 거래 목록 (무효 거래 포함, `voided`) |
-| POST/PATCH/DELETE | `/finance/transactions[/:id]` | 직접 기록한 거래만 수정·삭제 가능 (출처 있는 거래 → 409 `TRANSACTION_MANAGED_BY_SOURCE`) |
+| GET | `/finance/summary` 응답의 `pendingReviewCount` | 결제 알림으로 들어온 확인 전 거래 수 (월 무관) |
+| GET | `/finance/transactions?month&kind&categoryId&accountId&review=PENDING&limit&cursor` | 거래 목록 (무효 거래 포함, `voided`). `review=PENDING`이면 확인 전 거래만. 알림 거래는 `capture`(앱 이름·원문·취소·중복 의심) 포함 |
+| POST/PATCH/DELETE | `/finance/transactions[/:id]` | 직접 기록한 거래와 결제 알림 거래(`sourceType='notification'`)만 수정·삭제 가능 (장보기 등 출처 거래 → 409 `TRANSACTION_MANAGED_BY_SOURCE`). `merchant`(결제한 곳), PATCH `confirm: true` → 확인 완료. 결제한 곳+카테고리가 있으면 기억. 알림 거래 삭제 시 원본 알림은 `DISMISSED` |
+| GET | `/finance/merchants` | 결제한 곳 → 카테고리 기억 목록 (자동 채움용) |
+| POST | `/finance/capture/enrollments` | 휴대폰 연결 코드 발급 (MEMBER, 8자, 10분, 1회용) |
+| GET | `/finance/capture/devices` | 연결된 휴대폰 목록 |
+| DELETE | `/finance/capture/devices/:id` | 연결 해제 (본인 또는 ADMIN 이상). 즉시 그 토큰은 401 |
+| GET | `/finance/capture/notifications?limit` | 최근 받은 알림과 처리 결과 (`CREATED`/`NO_AMOUNT`/`IGNORED`/`DISMISSED`) |
+
+### 결제 알림 수집 기기 (Phase 2.5, `/api/v1/capture`)
+
+쿠키·CSRF 없이 `Authorization: Bearer <기기 토큰>`으로 인증한다 (`@DeviceRoute` + `CaptureDeviceGuard`).
+매 요청 토큰 폐기 여부, 등록한 사용자의 MEMBER 이상 멤버십, 재정 모듈 활성화를 DB에서 확인한다.
+
+| Method | Path | 설명 |
+| --- | --- | --- |
+| POST | `/capture/enroll` | `{ code, deviceName }` → `{ deviceId, token, workspaceName }`. 코드는 원자적으로 1회만 사용. 실패 400 `CAPTURE_CODE_INVALID`. IP당 분당 `AUTH_RATE_LIMIT` |
+| GET | `/capture/device` | 연결 확인 `{ deviceName, workspaceName }`. 토큰 무효 401 `CAPTURE_DEVICE_INVALID` |
+| POST | `/capture/notifications` | `{ items: [{ dedupKey, packageName, appName, title?, text, postedAt }] }` (최대 50) → `{ accepted, duplicates, created, noAmount, ignored }`. 같은 `dedupKey`는 1건만 반영 |
 
 ### Space (`space`)
 
@@ -140,6 +157,61 @@
 | DELETE | `/files/:id` | MEMBER |
 
 저장소가 설정되지 않으면 503 `FILE_STORAGE_UNAVAILABLE`.
+
+### Phase 3 공통
+
+경로는 `/workspaces/:workspaceId` 아래. 조회는 VIEWER, 변경은 MEMBER 이상. 꺼진 모듈은 403 `MODULE_DISABLED`. 날짜는 Workspace 시간대 기준 `YYYY-MM-DD`.
+
+### Tasks (`tasks`)
+
+| GET | `/tasks?view=open\|today\|done&assignee=all\|me` | 미완료 전체 / 오늘까지 마감(지난 것 포함) / 최근 완료 50건 |
+| --- | --- | --- |
+| POST | `/tasks` | `{ title, notes?, dueOn?, priority, assigneeId?, recurrence }`. 담당자는 이 공간 멤버만 (아니면 400) |
+| PATCH/DELETE | `/tasks/:id` | 수정 / 삭제 (`task.deleted` 이벤트) |
+| POST | `/tasks/:id/complete` | 조건부 완료. 반복이면 다음 할 일 생성 → `{ task, next, alreadyDone }`. 동시 요청은 1번만 반영 |
+| POST | `/tasks/:id/reopen` | 완료 취소 (이미 만든 다음 할 일은 유지) |
+
+### Calendar (`calendar`)
+
+| GET | `/calendar/agenda?from&to` | 최대 62일. 일정(반복 펼침) + 켜진 모듈의 할 일 마감·유지보수 예정(지난 건 오늘 칸)·구독 결제일 → `AgendaEntryDto[]` |
+| --- | --- | --- |
+| GET | `/calendar/events/:id` | 일정 원본 |
+| POST | `/calendar/events` | `{ title, startsOn, endsOn?, startTime?, endTime?, recurrence, recurrenceUntil?, location?, notes? }` |
+| PATCH/DELETE | `/calendar/events/:id` | 반복 일정은 모든 회차에 적용 |
+
+### Maintenance (`maintenance`, 의존: calendar)
+
+| GET | `/maintenance?archived=true\|false` | 다음 예정일 순, `daysLeft` 포함 |
+| --- | --- | --- |
+| GET | `/maintenance/:id/history` | 완료 기록 50건 |
+| POST | `/maintenance` | `{ name, intervalUnit, intervalCount(1~365), basis: COMPLETION\|FIXED, nextDueOn?, assigneeId?, notes? }`. 이름 중복 409 `DUPLICATE_NAME` |
+| PATCH | `/maintenance/:id` | 수정, `archived`로 보관/해제 |
+| POST | `/maintenance/:id/complete` | `{ version, doneOn?, note?, cost? }`. version 불일치 409 `VERSION_CONFLICT`. `cost`가 있으면 재정 지출(출처 maintenance) 생성 — 재정 모듈이 꺼져 있으면 409 `MODULE_DISABLED` |
+| DELETE | `/maintenance/:id` | 완료 기록 함께 삭제 (만든 지출은 남음) |
+
+### Subscription (`subscription`, 의존: finance)
+
+| GET | `/subscriptions` | 이용 중 → 다음 결제일 순. `nextBillingOn`, `lastPaidOn`, `monthlyAmount` |
+| --- | --- | --- |
+| GET | `/subscriptions/summary` | 월 환산 합계, 이용 중 개수, 14일 안 결제 예정 |
+| GET | `/subscriptions/suggestions` | 최근 4개월 지출 중 같은 곳·비슷한 금액이 2개월 이상인 정기결제 후보 (등록된 곳 제외) |
+| GET | `/subscriptions/:id/payments` | 자동 연결된 결제 24건 |
+| POST | `/subscriptions` | `{ name, merchant?, amount, cycle: MONTHLY\|YEARLY, billingDay(1~31), billingMonth?(연간 필수), categoryId?, memo? }` |
+| PATCH/DELETE | `/subscriptions/:id` | `status: ACTIVE\|PAUSED\|CANCELLED` 포함 |
+
+결제 연결은 API가 아니라 `transaction.created/updated/deleted` 이벤트 Consumer가 한다 (EVENT_SPEC §3).
+
+### Life Graph·검색·이벤트
+
+| GET | `/links?type&id` | 엔티티 하나의 연결 (`other`: 상대 요약, 꺼진 모듈·삭제된 항목은 `available: false`로 제목 가림) |
+| --- | --- | --- |
+| POST | `/links` | MEMBER. `{ source: {type,id}, target: {type,id} }` 양쪽 존재·같은 공간·모듈 켜짐 검증 (없으면 404, 꺼짐 403). 방향 없이 1개만 저장 |
+| DELETE | `/links/:linkId` | MEMBER. 사람이 만든 연결만 (자동 연결은 400) |
+| GET | `/search?q&limit` | 켜진 모듈 전체(거래·물건·장소·할 일·일정·유지보수·구독)에서 모듈별 최대 `limit`(1~10)건 |
+| GET | `/events/stats` | ADMIN. Outbox 상태별 개수 + 최근 DEAD 10건 |
+| POST | `/events/:eventId/retry` | ADMIN. DEAD 이벤트 다시 시도 (없으면 404) |
+
+엔티티 종류: `transaction, item, space, task, calendar_event, maintenance_rule, subscription`.
 
 ### Health
 

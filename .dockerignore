@@ -11,3 +11,6 @@
 .git
 .claude
 .mcp.json
+
+# Android 수집 앱 소스·빌드 산출물은 웹/API 이미지에 필요 없다 (APK는 apps/web/public/downloads로 복사해 포함)
+apps/capture-android

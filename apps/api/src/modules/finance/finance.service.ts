@@ -7,6 +7,7 @@ import {
   DEFAULT_TRANSACTION_CATEGORIES,
   FinanceAccountDto,
   FinanceSummaryDto,
+  MerchantCategoryDto,
   monthIn,
   monthRange,
   previousMonth,
@@ -25,12 +26,17 @@ import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { decodeCursor, encodeCursor, fromDbDate, money, toDbDate } from '../../common/values';
 import { AuditService } from '../../core/audit/audit.service';
+import { EventActor, EventsService } from '../../core/events/events.service';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
 import { isUniqueViolation, PrismaService, Tx } from '../../infrastructure/prisma.service';
 
 type TxRow = Transaction & { account: { name: string } | null; category: { name: string } | null };
+type CaptureInfo = NonNullable<TransactionDto['capture']>;
 
-function toTransactionDto(t: TxRow): TransactionDto {
+/** 결제 알림으로 만든 거래. 재정 화면에서 바로 수정·삭제할 수 있다 (다른 출처는 출처 모듈에서만) */
+const NOTIFICATION_SOURCE = 'notification';
+
+function toTransactionDto(t: TxRow, capture: CaptureInfo | null = null): TransactionDto {
   return {
     id: t.id,
     kind: t.kind,
@@ -42,6 +48,9 @@ function toTransactionDto(t: TxRow): TransactionDto {
     categoryId: t.categoryId,
     categoryName: t.category?.name ?? null,
     memo: t.memo,
+    merchant: t.merchant,
+    reviewStatus: t.reviewStatus,
+    capture,
     sourceType: t.sourceType,
     sourceId: t.sourceId,
     voided: t.voidedAt !== null,
@@ -52,6 +61,9 @@ function toTransactionDto(t: TxRow): TransactionDto {
 const withNames = { account: { select: { name: true } }, category: { select: { name: true } } } as const;
 
 /** 다른 모듈(장보기 등)이 지출을 남길 때 쓰는 입력 */
+/** 거래 출처 모듈 표시 이름 */
+const SOURCE_LABEL: Record<string, string> = { shopping: '장보기', maintenance: '유지보수' };
+
 export interface SourceTransactionInput {
   workspaceId: string;
   actorId: string;
@@ -75,7 +87,25 @@ export class FinanceService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly workspaces: WorkspacesService,
+    private readonly events: EventsService,
   ) {}
+
+  /** 거래 변경 이벤트 (Outbox, 같은 트랜잭션). 구독 결제 연결 등 다른 모듈이 반응한다 */
+  async emitTransaction(
+    tx: Tx,
+    type: 'transaction.created' | 'transaction.updated',
+    t: Pick<Transaction, 'id' | 'workspaceId' | 'kind' | 'amount' | 'merchant' | 'occurredOn' | 'sourceType'>,
+    actor: EventActor,
+  ): Promise<void> {
+    await this.events.publish(
+      tx,
+      t.workspaceId,
+      type,
+      { type: 'transaction', id: t.id },
+      { transactionId: t.id, kind: t.kind, amount: money(t.amount), merchant: t.merchant, occurredOn: fromDbDate(t.occurredOn), sourceType: t.sourceType },
+      { actor },
+    );
+  }
 
   /* ───────── 계정 ───────── */
 
@@ -259,6 +289,7 @@ export class FinanceService {
     if (query.kind) where.kind = query.kind;
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.accountId) where.accountId = query.accountId;
+    if (query.review) where.reviewStatus = query.review;
     const cursor = decodeCursor(query.cursor);
     if (cursor) {
       const date = toDbDate(cursor.key);
@@ -272,10 +303,51 @@ export class FinanceService {
     });
     const page = rows.slice(0, query.limit);
     const last = page[page.length - 1];
+    const captures = await this.capturesFor(workspaceId, page);
     return {
-      items: page.map(toTransactionDto),
+      items: page.map((t) => toTransactionDto(t, captures.get(t.id) ?? null)),
       nextCursor: rows.length > query.limit && last ? encodeCursor(fromDbDate(last.occurredOn), last.id) : null,
     };
+  }
+
+  /** 결제 알림 거래의 원본 알림 (앱 이름·본문·중복 의심) */
+  private async capturesFor(workspaceId: string, rows: Transaction[]): Promise<Map<string, CaptureInfo>> {
+    const ids = rows.filter((t) => t.sourceType === NOTIFICATION_SOURCE).map((t) => t.id);
+    if (!ids.length) return new Map();
+    const captures = await this.prisma.paymentCapture.findMany({
+      where: { workspaceId, transactionId: { in: ids } },
+      select: { transactionId: true, appName: true, text: true, isCancel: true, possibleDuplicateOfId: true },
+    });
+    return new Map(
+      captures.map((c) => [
+        c.transactionId!,
+        { appName: c.appName, text: c.text, isCancel: c.isCancel, possibleDuplicate: c.possibleDuplicateOfId !== null },
+      ]),
+    );
+  }
+
+  /** 결제한 곳 → 카테고리 기억 (다음 확인 때 자동 제안). 둘 다 있을 때만 저장 */
+  private async rememberMerchant(tx: Tx, workspaceId: string, merchant: string | null, categoryId: string | null): Promise<void> {
+    if (!merchant || !categoryId) return;
+    await tx.merchantCategory.upsert({
+      where: { workspaceId_merchant: { workspaceId, merchant } },
+      create: { workspaceId, merchant, categoryId },
+      update: { categoryId },
+    });
+  }
+
+  private async capturesForTx(tx: Tx, workspaceId: string, t: Transaction): Promise<CaptureInfo | null> {
+    if (t.sourceType !== NOTIFICATION_SOURCE) return null;
+    const c = await tx.paymentCapture.findFirst({
+      where: { workspaceId, transactionId: t.id },
+      select: { appName: true, text: true, isCancel: true, possibleDuplicateOfId: true },
+    });
+    return c ? { appName: c.appName, text: c.text, isCancel: c.isCancel, possibleDuplicate: c.possibleDuplicateOfId !== null } : null;
+  }
+
+  async listMerchants(workspaceId: string): Promise<MerchantCategoryDto[]> {
+    const rows = await this.prisma.merchantCategory.findMany({ where: { workspaceId }, orderBy: { updatedAt: 'desc' }, take: 300 });
+    return rows.map((r) => ({ merchant: r.merchant, categoryId: r.categoryId }));
   }
 
   /** 계정·카테고리가 같은 Workspace 소속이며 사용할 수 있는지 검증 */
@@ -317,10 +389,12 @@ export class FinanceService {
           accountId: input.accountId ?? null,
           categoryId: input.categoryId ?? null,
           memo: input.memo ?? null,
+          merchant: input.merchant ?? null,
           createdById: member.userId,
         },
         include: withNames,
       });
+      await this.rememberMerchant(tx, member.workspaceId, created.merchant, created.categoryId);
       await this.audit.record(tx, {
         action: AuditActions.TRANSACTION_CREATED,
         workspaceId: member.workspaceId,
@@ -329,6 +403,7 @@ export class FinanceService {
         entityId: created.id,
         metadata: { kind: created.kind, category: created.category?.name ?? null },
       });
+      await this.emitTransaction(tx, 'transaction.created', created, { type: 'user', id: member.userId });
       return toTransactionDto(created);
     });
   }
@@ -355,6 +430,7 @@ export class FinanceService {
         createdById: input.actorId,
       },
     });
+    await this.emitTransaction(tx, 'transaction.created', created, { type: 'user', id: input.actorId });
     return created.id;
   }
 
@@ -366,8 +442,8 @@ export class FinanceService {
   private async findOwnedManual(tx: Tx, workspaceId: string, id: string): Promise<Transaction> {
     const existing = await tx.transaction.findFirst({ where: { id, workspaceId } });
     if (!existing) throw Errors.notFound('거래');
-    if (existing.sourceType) {
-      throw new AppError('TRANSACTION_MANAGED_BY_SOURCE', 409, '다른 모듈에서 만든 거래입니다. 해당 화면(장보기)에서 취소하세요', {
+    if (existing.sourceType && existing.sourceType !== NOTIFICATION_SOURCE) {
+      throw new AppError('TRANSACTION_MANAGED_BY_SOURCE', 409, `다른 모듈에서 만든 거래입니다. 해당 화면(${SOURCE_LABEL[existing.sourceType] ?? existing.sourceType})에서 관리하세요`, {
         sourceType: existing.sourceType,
         sourceId: existing.sourceId,
       });
@@ -393,24 +469,36 @@ export class FinanceService {
           accountId,
           categoryId: effectiveCategoryId,
           memo: input.memo === undefined ? undefined : input.memo,
+          merchant: input.merchant === undefined ? undefined : input.merchant,
+          reviewStatus: input.confirm ? 'CONFIRMED' : undefined,
         },
         include: withNames,
       });
+      await this.rememberMerchant(tx, member.workspaceId, updated.merchant, updated.categoryId);
       await this.audit.record(tx, {
         action: AuditActions.TRANSACTION_UPDATED,
         workspaceId: member.workspaceId,
         actorId: member.userId,
         entityType: 'transaction',
         entityId: id,
-        metadata: { kind: updated.kind },
+        metadata: { kind: updated.kind, ...(input.confirm ? { confirmed: true } : {}) },
       });
-      return toTransactionDto(updated);
+      await this.emitTransaction(tx, 'transaction.updated', updated, { type: 'user', id: member.userId });
+      const captures = await this.capturesForTx(tx, member.workspaceId, updated);
+      return toTransactionDto(updated, captures);
     });
   }
 
   async deleteTransaction(member: WorkspaceMemberContext, id: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const existing = await this.findOwnedManual(tx, member.workspaceId, id);
+      if (existing.sourceType === NOTIFICATION_SOURCE) {
+        // 같은 알림이 다시 와도 거래를 다시 만들지 않도록 원본 알림을 '삭제됨'으로 남긴다
+        await tx.paymentCapture.updateMany({
+          where: { workspaceId: member.workspaceId, transactionId: existing.id },
+          data: { status: 'DISMISSED', transactionId: null },
+        });
+      }
       await tx.transaction.delete({ where: { id: existing.id } });
       await this.audit.record(tx, {
         action: AuditActions.TRANSACTION_DELETED,
@@ -419,6 +507,9 @@ export class FinanceService {
         entityType: 'transaction',
         entityId: id,
         metadata: { kind: existing.kind },
+      });
+      await this.events.publish(tx, member.workspaceId, 'transaction.deleted', { type: 'transaction', id }, { transactionId: id }, {
+        actor: { type: 'user', id: member.userId },
       });
     });
   }
@@ -433,7 +524,7 @@ export class FinanceService {
     const prev = monthRange(previousMonth(month));
     const inMonth = { workspaceId, voidedAt: null, occurredOn: { gte: toDbDate(range.start), lt: toDbDate(range.endExclusive) } };
 
-    const [byKind, byCategory, prevExpense, categories, byAccount] = await Promise.all([
+    const [byKind, byCategory, prevExpense, categories, byAccount, pendingReviewCount] = await Promise.all([
       this.prisma.transaction.groupBy({ by: ['kind'], where: inMonth, _sum: { amount: true } }),
       this.prisma.transaction.groupBy({ by: ['categoryId'], where: { ...inMonth, kind: 'EXPENSE' }, _sum: { amount: true } }),
       this.prisma.transaction.aggregate({
@@ -446,6 +537,7 @@ export class FinanceService {
         include: { budget: { select: { amount: true } } },
       }),
       this.prisma.transaction.groupBy({ by: ['accountId', 'kind'], where: { ...inMonth, accountId: { not: null } }, _sum: { amount: true } }),
+      this.prisma.transaction.count({ where: { workspaceId, voidedAt: null, reviewStatus: 'PENDING' } }),
     ]);
 
     const income = byKind.find((r) => r.kind === 'INCOME')?._sum.amount ?? 0n;
@@ -483,6 +575,47 @@ export class FinanceService {
       byCategory: rows,
       byAccount: [...accountRows.values()].map((r) => ({ accountId: r.accountId, income: money(r.income), expense: money(r.expense) })),
       totalBudget: money(categories.reduce((sum, c) => sum + (c.budget?.amount ?? 0n), 0n)),
+      pendingReviewCount,
     };
+  }
+
+  /* ───────── Life Graph·통합 검색·구독용 공개 메서드 ───────── */
+
+  private txTitle(t: { merchant: string | null; memo: string | null; category: { name: string } | null; kind: TransactionKind }): string {
+    return t.merchant ?? t.category?.name ?? t.memo ?? (t.kind === 'INCOME' ? '수입' : '지출');
+  }
+
+  async summaries(workspaceId: string, ids: string[]): Promise<Map<string, { id: string; title: string; subtitle: string | null }>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.transaction.findMany({ where: { workspaceId, id: { in: ids } }, include: { category: { select: { name: true } } } });
+    return new Map(
+      rows.map((t) => [t.id, { id: t.id, title: this.txTitle(t), subtitle: `${fromDbDate(t.occurredOn)} · ${t.kind === 'INCOME' ? '+' : '-'}${money(t.amount).toLocaleString('ko-KR')}${t.voidedAt ? ' · 취소됨' : ''}` }]),
+    );
+  }
+
+  async search(workspaceId: string, q: string, limit: number): Promise<{ id: string; title: string; subtitle: string | null }[]> {
+    const rows = await this.prisma.transaction.findMany({
+      where: { workspaceId, voidedAt: null, OR: [{ merchant: { contains: q, mode: 'insensitive' } }, { memo: { contains: q, mode: 'insensitive' } }, { category: { name: { contains: q, mode: 'insensitive' } } }] },
+      orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
+      take: limit,
+      include: { category: { select: { name: true } } },
+    });
+    return rows.map((t) => ({ id: t.id, title: this.txTitle(t), subtitle: `${fromDbDate(t.occurredOn)} · ${money(t.amount).toLocaleString('ko-KR')}` }));
+  }
+
+  /** 구독 결제 연결용: 거래 1건의 현재 상태 (없거나 취소됐으면 null) */
+  async getForMatching(tx: Tx, workspaceId: string, id: string): Promise<{ id: string; kind: TransactionKind; amount: number; merchant: string | null; occurredOn: string } | null> {
+    const t = await tx.transaction.findFirst({ where: { id, workspaceId, voidedAt: null } });
+    return t ? { id: t.id, kind: t.kind, amount: money(t.amount), merchant: t.merchant, occurredOn: fromDbDate(t.occurredOn) } : null;
+  }
+
+  /** 정기결제 후보 탐지용: 최근 n개월 지출 (결제한 곳이 있는 것만) */
+  async recentMerchantExpenses(workspaceId: string, sinceOn: string): Promise<{ merchant: string | null; amount: number; occurredOn: string }[]> {
+    const rows = await this.prisma.transaction.findMany({
+      where: { workspaceId, kind: 'EXPENSE', voidedAt: null, merchant: { not: null }, occurredOn: { gte: toDbDate(sinceOn) } },
+      select: { merchant: true, amount: true, occurredOn: true },
+      take: 2000,
+    });
+    return rows.map((r) => ({ merchant: r.merchant, amount: money(r.amount), occurredOn: fromDbDate(r.occurredOn) }));
   }
 }

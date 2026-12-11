@@ -2,6 +2,10 @@
 
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type {
+  CaptureDeviceDto,
+  CaptureDto,
+  CaptureEnrollmentDto,
+  MerchantCategoryDto,
   CreateCategoryInput,
   CreateFinanceAccountInput,
   CreateFoodBatchInput,
@@ -48,6 +52,9 @@ export const lk = {
   accounts: (ws: string) => ['finance', ws, 'accounts'] as const,
   categories: (ws: string) => ['finance', ws, 'categories'] as const,
   transactions: (ws: string, filter: object) => ['finance', ws, 'transactions', filter] as const,
+  merchants: (ws: string) => ['finance', ws, 'merchants'] as const,
+  captureDevices: (ws: string) => ['finance', ws, 'capture', 'devices'] as const,
+  captureLog: (ws: string) => ['finance', ws, 'capture', 'log'] as const,
   spaces: (ws: string) => ['space', ws] as const,
   inventory: (ws: string) => ['inventory', ws] as const,
   items: (ws: string, filter: object) => ['inventory', ws, 'items', filter] as const,
@@ -85,7 +92,7 @@ export const useAccounts = (ws: string) =>
 export const useCategories = (ws: string, enabled = true) =>
   useQuery({ queryKey: lk.categories(ws), queryFn: () => api<TransactionCategoryDto[]>(`/workspaces/${ws}/finance/categories`), enabled });
 
-export const useTransactions = (ws: string, filter: { month: string; kind?: TransactionKind; categoryId?: string }) =>
+export const useTransactions = (ws: string, filter: { month?: string; kind?: TransactionKind; categoryId?: string; review?: 'PENDING' }) =>
   useInfiniteQuery({
     queryKey: lk.transactions(ws, filter),
     queryFn: ({ pageParam }) =>
@@ -93,6 +100,28 @@ export const useTransactions = (ws: string, filter: { month: string; kind?: Tran
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+
+export const useMerchants = (ws: string) =>
+  useQuery({ queryKey: lk.merchants(ws), queryFn: () => api<MerchantCategoryDto[]>(`/workspaces/${ws}/finance/merchants`) });
+
+/* 결제 알림 수집 기기 (Phase 2.5) */
+export const useCaptureDevices = (ws: string) =>
+  useQuery({ queryKey: lk.captureDevices(ws), queryFn: () => api<CaptureDeviceDto[]>(`/workspaces/${ws}/finance/capture/devices`) });
+export const useCaptureLog = (ws: string, enabled = true) =>
+  useQuery({ queryKey: lk.captureLog(ws), queryFn: () => api<CaptureDto[]>(`/workspaces/${ws}/finance/capture/notifications?limit=50`), enabled });
+
+export function useCaptureMutations(ws: string) {
+  const qc = useQueryClient();
+  return {
+    createCode: useMutation({
+      mutationFn: () => api<CaptureEnrollmentDto>(`/workspaces/${ws}/finance/capture/enrollments`, { method: 'POST' }),
+    }),
+    revoke: useMutation({
+      mutationFn: (id: string) => api<CaptureDeviceDto[]>(`/workspaces/${ws}/finance/capture/devices/${id}`, { method: 'DELETE' }),
+      onSuccess: (devices) => qc.setQueryData(lk.captureDevices(ws), devices),
+    }),
+  };
+}
 
 export function useSaveTransaction(ws: string) {
   const invalidate = useInvalidate(ws);
