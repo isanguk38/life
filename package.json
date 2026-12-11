@@ -5,7 +5,7 @@
   "packageManager": "pnpm@10.30.2",
   "engines": { "node": ">=22" },
   "scripts": {
-    "build:packages": "pnpm --filter @life-os/contracts build && pnpm --filter @life-os/database build",
+    "build:packages": "pnpm --filter @life-os/contracts build && pnpm --filter @life-os/database build && pnpm --filter @life-os/categorizer build",
     "build": "pnpm build:packages && pnpm --filter @life-os/api build && pnpm --filter @life-os/web build",
     "dev": "pnpm build:packages && pnpm --parallel --filter @life-os/api --filter @life-os/web dev",
     "dev:api": "pnpm --filter @life-os/api dev",
@@ -14,7 +14,7 @@
     "db:migrate": "pnpm --filter @life-os/database migrate:dev",
     "db:deploy": "pnpm --filter @life-os/database migrate:deploy",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @life-os/contracts test && pnpm --filter @life-os/api test",
+    "test": "pnpm --filter @life-os/contracts test && pnpm --filter @life-os/categorizer test && pnpm --filter @life-os/api test",
     "test:e2e": "pnpm --filter @life-os/api test:e2e",
     "test:browser": "pnpm --filter @life-os/web test:browser"
   },

@@ -317,7 +317,7 @@ describe('Phase 4 automation (e2e, real DB)', () => {
 
       const sample = await member.post(p('/automations/dry-run'), { definition: template('big-expense') }).expect(200);
       expect(sample.body).toMatchObject({ source: 'sample', matched: true });
-      expect(sample.body.actions[0].params.title).toBe('큰 지출: 마트 120,000원');
+      expect(sample.body.actions[0].params.title).toBe('큰 지출: 이마트 성수점 120,000원');
       expect(await counts()).toEqual(before);
       await viewer.post(p('/automations/dry-run'), { definition: template('big-expense') }).expect(403);
     });

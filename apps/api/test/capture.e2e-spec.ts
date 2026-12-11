@@ -123,7 +123,7 @@ describe('Phase 2.5 payment notification capture (e2e, real DB)', () => {
       const pending = await viewer.get(p('/finance/transactions?review=PENDING')).expect(200);
       expect(pending.body.items).toHaveLength(2);
       const expense = pending.body.items.find((t: { kind: string }) => t.kind === 'EXPENSE');
-      expect(expense).toMatchObject({ amount: 12500, reviewStatus: 'PENDING', merchant: null, categoryId: null, sourceType: 'notification' });
+      expect(expense).toMatchObject({ amount: 12500, reviewStatus: 'PENDING', merchant: null, categoryId: null, categorySource: null, sourceType: 'notification' });
       expect(expense.capture.appName).toBe('예시카드');
       expect(expense.capture.text).toContain('****-****-****-3456');
       expect(expense.capture.text).not.toContain('5678');
@@ -187,6 +187,83 @@ describe('Phase 2.5 payment notification capture (e2e, real DB)', () => {
       expect(again.body.duplicates).toBe(1);
       const capture = await prisma.paymentCapture.findFirstOrThrow({ where: { workspaceId: ws, dedupKey: one.dedupKey } });
       expect(capture).toMatchObject({ status: 'DISMISSED', transactionId: null });
+    });
+  });
+
+  describe('Phase 4.5 결제한 곳 추출·카테고리 자동 분류', () => {
+    type Tx = { id: string; amount: number; merchant: string | null; categoryId: string | null; categoryName: string | null; categorySource: string | null; categoryConfidence: number | null; reviewStatus: string };
+    async function ingest(text: string, extra: Parameters<typeof item>[1] = {}): Promise<Tx> {
+      const one = item(text, extra);
+      await device().post('/capture/notifications', { items: [one] }).expect(200);
+      const capture = await prisma.paymentCapture.findFirstOrThrow({ where: { workspaceId: ws, dedupKey: one.dedupKey } });
+      const res = await viewer.get(p('/finance/transactions?limit=100')).expect(200);
+      return res.body.items.find((t: Tx) => t.id === capture.transactionId);
+    }
+    async function category(name: string, kind = 'EXPENSE'): Promise<string> {
+      const cats = await owner.get(p('/finance/categories')).expect(200);
+      return cats.body.find((c: { kind: string; name: string }) => c.kind === kind && c.name === name).id;
+    }
+
+    it('알려진 브랜드는 결제한 곳을 뽑고 사전으로 분류해 바로 확인 완료한다', async () => {
+      const t = await ingest('신한카드(1234)승인 홍*동 8,100원(일시불)12/11 13:05 이디야커피 역삼점 누적301,000원', { title: '신한카드 승인' });
+      expect(t).toMatchObject({ merchant: '이디야커피 역삼점', categoryName: '식비', categorySource: 'DICTIONARY', categoryConfidence: 97, reviewStatus: 'CONFIRMED' });
+      const summary = await viewer.get(p('/finance/summary')).expect(200);
+      expect(summary.body.pendingReviewCount).toBeGreaterThanOrEqual(0);
+    });
+
+    it('사전에 없는 동네 가게는 분류 모델이 맞히고, 확신도 기준을 넘을 때만 확인 완료한다', async () => {
+      const t = await ingest('KB국민카드1234승인\n홍*동\n6,200원 일시불\n12/11 09:12\n새솔약국\n누적 320,000원');
+      expect(t).toMatchObject({ merchant: '새솔약국', categoryName: '의료', categorySource: 'MODEL' });
+      expect(t.categoryConfidence).toBeGreaterThanOrEqual(50);
+      expect(t.reviewStatus).toBe(t.categoryConfidence! >= 97 ? 'CONFIRMED' : 'PENDING');
+    });
+
+    it('무엇을 샀는지 모르는 곳(종합몰)은 제안만 하고 확인 전으로 둔다', async () => {
+      const t = await ingest('[현대카드] 쿠팡 23,400원 승인 일시불 12/11 10:00');
+      expect(t).toMatchObject({ merchant: '쿠팡', categoryName: '생활용품', categorySource: 'DICTIONARY', categoryConfidence: 60, reviewStatus: 'PENDING' });
+    });
+
+    it('사람이 고른 값(기억)이 사전보다 먼저다', async () => {
+      // 앞 테스트에서 사람이 '스타벅스' → 식비로 확인했다
+      const remembered = await ingest('[삼성카드] 12/11 08:15 스타벅스 6,700원 일시불 승인');
+      expect(remembered).toMatchObject({ merchant: '스타벅스', categoryName: '식비', categorySource: 'MEMORY', categoryConfidence: 100, reviewStatus: 'CONFIRMED' });
+
+      // 사전은 편의점을 식비로 보지만, 이 공간 사람이 장보기로 고치면 다음부터 장보기
+      const first = await ingest('GS25 역삼점에서 3,300원 결제했어요', { appName: '예시페이' });
+      expect(first).toMatchObject({ merchant: 'GS25 역삼점', categoryName: '식비', categorySource: 'DICTIONARY', reviewStatus: 'PENDING' });
+      const groceries = await category('장보기');
+      const fixed = await member.patch(p(`/finance/transactions/${first.id}`), { categoryId: groceries, confirm: true }).expect(200);
+      expect(fixed.body).toMatchObject({ categoryId: groceries, categorySource: 'MANUAL', categoryConfidence: null, reviewStatus: 'CONFIRMED' });
+      const next = await ingest('GS25 역삼점에서 4,400원 결제했어요', { appName: '예시페이' });
+      expect(next).toMatchObject({ categoryName: '장보기', categorySource: 'MEMORY', reviewStatus: 'CONFIRMED' });
+    });
+
+    it('확신이 높아도 취소·중복 의심은 사람이 확인한다', async () => {
+      const cancel = await ingest('[삼성카드] 12/11 11:00 이디야커피 역삼점 8,100원 승인취소');
+      expect(cancel.reviewStatus).toBe('PENDING');
+
+      const at = new Date();
+      const a = await ingest('[삼성카드] 12/11 12:00 맥도날드 강남점 9,300원 일시불 승인', { postedAt: at.toISOString() });
+      const b = await ingest('맥도날드 강남점에서 9,300원 결제했어요', { appName: '예시페이', postedAt: new Date(at.getTime() + 20_000).toISOString() });
+      expect(a).toMatchObject({ categoryName: '식비', reviewStatus: 'CONFIRMED' });
+      expect(b).toMatchObject({ categoryName: '식비', reviewStatus: 'PENDING' });
+    });
+
+    it('표준 이름의 카테고리를 바꾼 공간은 자동으로 채우지 않는다', async () => {
+      const transport = await category('교통');
+      await owner.patch(p(`/finance/categories/${transport}`), { name: '차·이동' }).expect(200);
+      const t = await ingest('[삼성카드] 12/11 18:20 카카오T 15,600원 일시불 승인');
+      expect(t).toMatchObject({ merchant: '카카오T', categoryId: null, categorySource: null, reviewStatus: 'PENDING' });
+      await owner.patch(p(`/finance/categories/${transport}`), { name: '교통' }).expect(200);
+    });
+
+    it('수입은 급여 단어만 제안하고, 거래 이벤트에 카테고리를 담아 자동화 조건으로 쓸 수 있다', async () => {
+      const salary = await ingest('[신한] 12/11 09:00 입금 3,210,000원 (주)라이프 급여 잔액 5,000,000원', { title: '입금' });
+      expect(salary).toMatchObject({ categoryName: '급여', categorySource: 'DICTIONARY', reviewStatus: 'PENDING' });
+
+      const t = await ingest('[삼성카드] 12/11 19:00 이마트 성수점 54,300원 일시불 승인');
+      const event = await prisma.outboxEvent.findFirstOrThrow({ where: { workspaceId: ws, type: 'transaction.created', aggregateId: t.id } });
+      expect(event.payload).toMatchObject({ merchant: '이마트 성수점', category: '장보기', categorySource: 'DICTIONARY' });
     });
   });
 

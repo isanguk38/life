@@ -132,10 +132,33 @@ test('phase 2.5: phone notification becomes a pending transaction, confirmed wit
   await review.getByLabel('결제한 곳').fill('편의점');
   await review.getByLabel('카테고리').selectOption({ label: '식비' });
   await review.getByRole('button', { name: '확인', exact: true }).click();
-  await expect(page.getByText('확인했습니다')).toBeVisible();
+  await expect(page.getByText('확인했습니다', { exact: true })).toBeVisible();
   await expect(page.getByText('확인 전 거래를 모두 확인했습니다.')).toBeVisible();
   await page.getByRole('button', { name: '전체 거래 보기' }).click();
   await expect(page.getByText('편의점')).toBeVisible();
+
+  // Phase 4.5: 알려진 브랜드 결제 알림은 결제한 곳·카테고리가 자동으로 채워지고 바로 확인 완료된다
+  const branded = await page.request.post('/api/v1/capture/notifications', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      items: [
+        {
+          dedupKey: `com.example.card:${Date.now()}:fedcba9876543210`,
+          packageName: 'com.example.card',
+          appName: '예시카드',
+          title: '승인',
+          text: '[삼성카드] 12/11 08:15 이디야커피 역삼점 4,100원 일시불 승인',
+          postedAt: new Date(Date.now() + 600_000).toISOString(),
+        },
+      ],
+    },
+  });
+  expect(await branded.json()).toMatchObject({ created: 1 });
+  await page.reload();
+  const row = page.getByRole('button', { name: /이디야커피 역삼점/ });
+  await expect(row.getByText('자동 분류')).toBeVisible();
+  await expect(row.getByText(/식비/)).toBeVisible();
+  await expect(row.getByText('확인 전')).toHaveCount(0);
 });
 
 test('phase 3: recurring task, calendar agenda, maintenance and subscription auto-link, unified search', async ({ page }) => {

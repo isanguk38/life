@@ -135,7 +135,16 @@ CHECK 제약: 유지보수 주기 1~365, 비용·구독 금액 > 0, 결제일 1~
 - 규칙 삭제 시 실행 이력도 함께 지운다 (cascade). 사용자 탈퇴 시 그 사람의 알림은 지우고, 규칙 owner는 그대로 두어 실행 시 `owner_forbidden`으로 건너뛴다.
 - 만들지 않은 테이블: notification_preferences (알림 받기 설정, 예정), push_subscriptions (Phase 5).
 
-## 7. 이후 Phase 테이블 (예정)
+## 7. Phase 4.5 변경 (구현됨)
+
+| 테이블 | 변경 |
+| --- | --- |
+| transactions | `category_source`(enum CategorySource: MANUAL·MEMORY·DICTIONARY·MODEL, NULL 허용), `category_confidence`(SMALLINT 0~100, CHECK) 추가 |
+
+- 추가만 했다. 기존 거래는 둘 다 NULL로 남는다 (데이터 변경 없음). 확신도는 정수 %로 저장한다 (부동소수점 저장 피함).
+- 분류 사전·모델은 DB가 아니라 코드 패키지(`@life-os/categorizer`)에 들어 있다.
+
+## 8. 이후 Phase 테이블 (예정)
 
 | Phase | 테이블 |
 | --- | --- |

@@ -43,7 +43,7 @@ payload 타입은 `DomainEventPayloads`(contracts)에 이벤트 종류별로 고
 
 | type | 발행 | payload | Consumer |
 | --- | --- | --- | --- |
-| transaction.created / transaction.updated | finance (직접 입력·결제 알림·장보기·유지보수 비용) | transactionId, kind, amount, merchant, occurredOn, sourceType | `subscription.payment-matcher` |
+| transaction.created / transaction.updated | finance (직접 입력·결제 알림·장보기·유지보수 비용) | transactionId, kind, amount, merchant, occurredOn, sourceType, category(이름), categorySource | `subscription.payment-matcher` |
 | transaction.deleted | finance | transactionId | `subscription.payment-matcher`, `graph.cleanup` |
 | item.deleted / space.deleted | inventory / space | itemId / spaceId | `graph.cleanup` |
 | task.created / task.completed / task.deleted | tasks | taskId, title, (nextTaskId) | `graph.cleanup`(deleted), `automation.trigger`(created·completed) |

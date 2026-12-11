@@ -5,8 +5,8 @@ import type { EntityType } from './connected';
  * payload는 이벤트 종류별로 고정한다. 하위 호환이 깨지면 schemaVersion을 올린다.
  */
 export interface DomainEventPayloads {
-  'transaction.created': { transactionId: string; kind: 'INCOME' | 'EXPENSE'; amount: number; merchant: string | null; occurredOn: string; sourceType: string | null };
-  'transaction.updated': { transactionId: string; kind: 'INCOME' | 'EXPENSE'; amount: number; merchant: string | null; occurredOn: string; sourceType: string | null };
+  'transaction.created': { transactionId: string; kind: 'INCOME' | 'EXPENSE'; amount: number; merchant: string | null; occurredOn: string; sourceType: string | null; category: string | null; categorySource: 'MANUAL' | 'MEMORY' | 'DICTIONARY' | 'MODEL' | null };
+  'transaction.updated': { transactionId: string; kind: 'INCOME' | 'EXPENSE'; amount: number; merchant: string | null; occurredOn: string; sourceType: string | null; category: string | null; categorySource: 'MANUAL' | 'MEMORY' | 'DICTIONARY' | 'MODEL' | null };
   'transaction.deleted': { transactionId: string };
   'item.deleted': { itemId: string };
   'space.deleted': { spaceId: string };

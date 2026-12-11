@@ -65,8 +65,24 @@ export const AUTOMATION_TRIGGER_EVENTS = {
     label: '거래가 기록되면',
     module: 'finance',
     link: '/m/finance',
-    fields: [en('kind', '구분', { INCOME: '수입', EXPENSE: '지출' }), money('amount', '금액'), str('merchant', '결제한 곳'), str('occurredOn', '날짜')],
-    sample: { transactionId: '00000000-0000-4000-8000-000000000003', kind: 'EXPENSE', amount: 120000, merchant: '마트', occurredOn: '2026-12-11', sourceType: null },
+    fields: [
+      en('kind', '구분', { INCOME: '수입', EXPENSE: '지출' }),
+      money('amount', '금액'),
+      str('merchant', '결제한 곳'),
+      str('category', '카테고리'),
+      en('categorySource', '카테고리 정한 방법', { MANUAL: '직접 고름', MEMORY: '전에 고른 값', DICTIONARY: '브랜드 사전', MODEL: 'AI 분류' }),
+      str('occurredOn', '날짜'),
+    ],
+    sample: {
+      transactionId: '00000000-0000-4000-8000-000000000003',
+      kind: 'EXPENSE',
+      amount: 120000,
+      merchant: '이마트 성수점',
+      occurredOn: '2026-12-11',
+      sourceType: 'notification',
+      category: '장보기',
+      categorySource: 'DICTIONARY',
+    },
   },
   'subscription.payment_due': {
     label: '구독 결제일이 다가오면 (매일 아침)',
@@ -654,6 +670,16 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       trigger: { type: 'event', event: 'transaction.created' },
       condition: { all: [{ field: 'kind', op: 'eq', value: 'EXPENSE' }, { field: 'amount', op: 'gte', value: 100000 }] },
       actions: [{ type: 'notification.create', params: { recipients: 'owner', title: '큰 지출: {{merchant}} {{amount}}원' } }],
+    },
+  },
+  {
+    key: 'food-spending',
+    name: '식비 3만 원 이상 알림',
+    description: '식비로 분류된 3만 원 이상 지출이 기록되면 알려 줍니다 (결제 알림 자동 분류와 함께 쓰기 좋아요)',
+    definition: {
+      trigger: { type: 'event', event: 'transaction.created' },
+      condition: { all: [{ field: 'category', op: 'eq', value: '식비' }, { field: 'amount', op: 'gte', value: 30000 }] },
+      actions: [{ type: 'notification.create', params: { recipients: 'owner', title: '식비 {{amount}}원: {{merchant}}' } }],
     },
   },
   {

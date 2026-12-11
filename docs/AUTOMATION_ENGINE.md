@@ -54,7 +54,7 @@
 | --- | --- |
 | `inventory.changed` | itemName, quantityAfter, delta, minQuantity, belowMin, crossedBelowMin, reason |
 | `food.expiring` (매일 아침) | itemName, daysLeft, expiresOn, storage |
-| `transaction.created` | kind, amount, merchant, occurredOn |
+| `transaction.created` | kind, amount, merchant, category, categorySource(직접·기억·사전·AI 분류), occurredOn |
 | `subscription.payment_due` (매일 아침) | name, amount, daysLeft, dueOn |
 | `maintenance.due` (매일 아침) | name, daysLeft, dueOn |
 | `maintenance.completed` | name, cost, doneOn, nextDueOn |
@@ -88,7 +88,7 @@ React Flow 노드 편집기 대신 **WHEN → IF → THEN 단계형 폼**으로 
 
 - 트리거를 고르면 그 이벤트의 필드로 조건 값 목록이 바뀐다. 필드 종류에 맞는 연산자와 값 입력(숫자·금액·예/아니오·선택지)이 나온다.
 - "값 넣기" 칩을 누르면 마지막으로 누른 입력칸에 `{{필드}}`를 넣는다.
-- 템플릿 갤러리 6종: 재고 부족 → 장보기, 소비기한 3일 전 알림, 구독 결제 하루 전 알림, 유지보수 당일 → 할 일, 큰 지출 알림, 매주 토요일 청소 할 일.
+- 템플릿 갤러리 7종: 재고 부족 → 장보기, 소비기한 3일 전 알림, 구독 결제 하루 전 알림, 유지보수 당일 → 할 일, 큰 지출 알림, 식비 3만 원 이상 알림(Phase 4.5 자동 분류와 함께), 매주 토요일 청소 할 일.
 - 편집기는 평평한 all/any 조건만 만든다. API로 만든 여러 단계 조건은 그대로 보존하고 "지우고 새로 만들기"만 제공한다.
 
 ## 6. 예정

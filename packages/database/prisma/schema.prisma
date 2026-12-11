@@ -351,8 +351,12 @@ model Transaction {
   accountId   String?         @map("account_id") @db.Uuid
   categoryId  String?         @map("category_id") @db.Uuid
   memo        String?         @db.VarChar(200)
-  /// 결제한 곳 (가맹점). 결제 알림 거래는 사람이 확인하며 입력한다
+  /// 결제한 곳 (가맹점). 결제 알림 거래는 알림 본문에서 자동으로 뽑고(Phase 4.5) 사람이 고칠 수 있다
   merchant    String?         @db.VarChar(60)
+  /// 카테고리를 누가 정했는지 (NULL: 카테고리 없음 또는 Phase 4.5 이전 거래). MANUAL이면 사람이 고른 값
+  categorySource CategorySource? @map("category_source")
+  /// 자동 분류 확신도 (0~100 정수 %). 사람이 고른 값·카테고리 없음이면 NULL
+  categoryConfidence Int?     @map("category_confidence") @db.SmallInt
   /// 확인 상태. 결제 알림으로 자동 등록된 거래는 PENDING(확인 전)으로 시작한다
   reviewStatus ReviewStatus   @default(CONFIRMED) @map("review_status")
   /// 다른 모듈이 만든 거래의 출처 (예: shopping_item, notification). shopping_item은 출처 모듈에서만 취소할 수 있다
@@ -378,6 +382,18 @@ model Transaction {
 enum ReviewStatus {
   CONFIRMED
   PENDING
+}
+
+/// 거래 카테고리를 정한 방법 (Phase 4.5 자동 분류)
+enum CategorySource {
+  /// 사람이 직접 고름
+  MANUAL
+  /// 이 공간에서 같은 결제한 곳에 사람이 전에 고른 값 (merchant_categories)
+  MEMORY
+  /// 브랜드·업종 사전 (@life-os/categorizer)
+  DICTIONARY
+  /// 분류 모델 (@life-os/categorizer)
+  MODEL
 }
 
 /// 결제 알림 처리 결과

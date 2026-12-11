@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   AuditActions,
+  CategorySource,
   CreateCategoryInput,
   createFinanceAccountSchema,
   createTransactionSchema,
@@ -20,6 +21,7 @@ import {
   UpdateFinanceAccountInput,
   updateTransactionSchema,
 } from '@life-os/contracts';
+import { defaultCategorizer, guessIncomeLabel, shouldAutoConfirm } from '@life-os/categorizer';
 import type { Prisma, Transaction } from '@life-os/database';
 import { z } from 'zod';
 import { AppError, Errors } from '../../common/app-error';
@@ -29,6 +31,14 @@ import { AuditService } from '../../core/audit/audit.service';
 import { EventActor, EventsService } from '../../core/events/events.service';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
 import { isUniqueViolation, PrismaService, Tx } from '../../infrastructure/prisma.service';
+
+/** 자동 분류 결과. autoConfirm이면 사람 확인 없이 확정해도 되는 확신도 */
+export interface AutoCategory {
+  categoryId: string | null;
+  source: CategorySource | null;
+  confidence: number | null;
+  autoConfirm: boolean;
+}
 
 type TxRow = Transaction & { account: { name: string } | null; category: { name: string } | null };
 type CaptureInfo = NonNullable<TransactionDto['capture']>;
@@ -50,6 +60,8 @@ function toTransactionDto(t: TxRow, capture: CaptureInfo | null = null): Transac
     memo: t.memo,
     merchant: t.merchant,
     reviewStatus: t.reviewStatus,
+    categorySource: t.categorySource,
+    categoryConfidence: t.categoryConfidence,
     capture,
     sourceType: t.sourceType,
     sourceId: t.sourceId,
@@ -83,6 +95,9 @@ export interface SourceTransactionInput {
  */
 @Injectable()
 export class FinanceService {
+  /** 브랜드 사전 + 분류 모델 (@life-os/categorizer). 처음 한 번 읽고 계속 쓴다 */
+  private readonly categorizer = defaultCategorizer();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -94,15 +109,21 @@ export class FinanceService {
   async emitTransaction(
     tx: Tx,
     type: 'transaction.created' | 'transaction.updated',
-    t: Pick<Transaction, 'id' | 'workspaceId' | 'kind' | 'amount' | 'merchant' | 'occurredOn' | 'sourceType'>,
+    t: Pick<Transaction, 'id' | 'workspaceId' | 'kind' | 'amount' | 'merchant' | 'occurredOn' | 'sourceType' | 'categoryId' | 'categorySource'>,
     actor: EventActor,
   ): Promise<void> {
+    const category = t.categoryId ? await tx.transactionCategory.findUnique({ where: { id: t.categoryId }, select: { name: true } }) : null;
     await this.events.publish(
       tx,
       t.workspaceId,
       type,
       { type: 'transaction', id: t.id },
-      { transactionId: t.id, kind: t.kind, amount: money(t.amount), merchant: t.merchant, occurredOn: fromDbDate(t.occurredOn), sourceType: t.sourceType },
+      { transactionId: t.id, kind: t.kind, amount: money(t.amount), merchant: t.merchant,
+        occurredOn: fromDbDate(t.occurredOn),
+        sourceType: t.sourceType,
+        category: category?.name ?? null,
+        categorySource: t.categorySource,
+      },
       { actor },
     );
   }
@@ -194,10 +215,10 @@ export class FinanceService {
   /* ───────── 카테고리·예산 ───────── */
 
   /** 처음 사용 시 기본 카테고리 생성 (동시 요청은 unique + skipDuplicates로 수렴) */
-  private async ensureDefaultCategories(workspaceId: string): Promise<void> {
-    const count = await this.prisma.transactionCategory.count({ where: { workspaceId } });
+  private async ensureDefaultCategories(workspaceId: string, db: Pick<Tx, 'transactionCategory'> = this.prisma): Promise<void> {
+    const count = await db.transactionCategory.count({ where: { workspaceId } });
     if (count > 0) return;
-    await this.prisma.transactionCategory.createMany({
+    await db.transactionCategory.createMany({
       data: (Object.entries(DEFAULT_TRANSACTION_CATEGORIES) as [TransactionKind, string[]][]).flatMap(([kind, names]) =>
         names.map((name, i) => ({ workspaceId, kind, name, sortOrder: i })),
       ),
@@ -345,6 +366,32 @@ export class FinanceService {
     return c ? { appName: c.appName, text: c.text, isCancel: c.isCancel, possibleDuplicate: c.possibleDuplicateOfId !== null } : null;
   }
 
+  /**
+   * 결제 알림 거래의 카테고리 자동 분류 (Phase 4.5, docs/AI_CATEGORIZATION.md).
+   * 1) 이 공간에서 같은 결제한 곳에 사람이 고른 값 → 2) 브랜드 사전·분류 모델(지출) / 급여 단어(수입).
+   * 표준 라벨과 같은 이름의 카테고리가 없으면(이름을 바꾼 공간) 비워 둔다.
+   */
+  async classifyCaptured(tx: Tx, workspaceId: string, kind: TransactionKind, merchant: string | null, text: string): Promise<AutoCategory> {
+    const none: AutoCategory = { categoryId: null, source: null, confidence: null, autoConfirm: false };
+    await this.ensureDefaultCategories(workspaceId, tx);
+    if (merchant) {
+      const memory = await tx.merchantCategory.findUnique({
+        where: { workspaceId_merchant: { workspaceId, merchant } },
+        select: { categoryId: true, category: { select: { kind: true } } },
+      });
+      if (memory && memory.category.kind === kind) return { categoryId: memory.categoryId, source: 'MEMORY', confidence: 100, autoConfirm: true };
+    }
+    const guess = kind === 'EXPENSE' ? this.categorizer.guess(merchant) : null;
+    const label = guess?.label ?? (kind === 'INCOME' ? guessIncomeLabel(text) : null);
+    if (!label) return none;
+    const category = await tx.transactionCategory.findUnique({ where: { workspaceId_kind_name: { workspaceId, kind, name: label } }, select: { id: true } });
+    if (!category) return none;
+    // 표시 %는 내림: 화면의 97%와 자동 확인 기준(0.97)이 어긋나지 않게
+    if (guess) return { categoryId: category.id, source: guess.source, confidence: Math.floor(guess.confidence * 100), autoConfirm: shouldAutoConfirm(guess) };
+    // 수입 급여 단어: 규칙이라 확신이 높지 않다 → 제안만
+    return { categoryId: category.id, source: 'DICTIONARY', confidence: 80, autoConfirm: false };
+  }
+
   async listMerchants(workspaceId: string): Promise<MerchantCategoryDto[]> {
     const rows = await this.prisma.merchantCategory.findMany({ where: { workspaceId }, orderBy: { updatedAt: 'desc' }, take: 300 });
     return rows.map((r) => ({ merchant: r.merchant, categoryId: r.categoryId }));
@@ -390,6 +437,7 @@ export class FinanceService {
           categoryId: input.categoryId ?? null,
           memo: input.memo ?? null,
           merchant: input.merchant ?? null,
+          categorySource: input.categoryId ? 'MANUAL' : null,
           createdById: member.userId,
         },
         include: withNames,
@@ -459,6 +507,8 @@ export class FinanceService {
       const categoryId = input.categoryId === undefined ? existing.categoryId : input.categoryId;
       // 종류만 바뀌고 카테고리를 그대로 두면 종류가 맞지 않으므로 미분류로 돌린다
       const effectiveCategoryId = input.categoryId === undefined && input.kind && input.kind !== existing.kind ? null : categoryId;
+      // 사람이 카테고리를 바꾸면 자동 분류 표시를 지운다 (그대로 확인만 하면 자동 분류 근거를 남긴다)
+      const categoryChanged = effectiveCategoryId !== existing.categoryId;
       await this.validateRefs(tx, member.workspaceId, kind, accountId, effectiveCategoryId, { allowArchivedAccountId: existing.accountId });
       const updated = await tx.transaction.update({
         where: { id },
@@ -468,6 +518,7 @@ export class FinanceService {
           occurredOn: input.occurredOn ? toDbDate(input.occurredOn) : undefined,
           accountId,
           categoryId: effectiveCategoryId,
+          ...(categoryChanged ? { categorySource: effectiveCategoryId ? ('MANUAL' as const) : null, categoryConfidence: null } : {}),
           memo: input.memo === undefined ? undefined : input.memo,
           merchant: input.merchant === undefined ? undefined : input.merchant,
           reviewStatus: input.confirm ? 'CONFIRMED' : undefined,

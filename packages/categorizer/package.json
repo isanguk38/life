@@ -1,0 +1,28 @@
+{
+  "name": "@life-os/categorizer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Life OS 결제 분류: 결제 알림에서 결제한 곳 추출 + 카테고리 분류 (사전 + 로컬 분류 모델). 외부 서비스 없음",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest",
+    "train": "node scripts/build-data.mjs && tsc -p tsconfig.build.json && node scripts/train.mjs && tsc -p tsconfig.build.json"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/src"
+    ]
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.20.7",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "5.9.3"
+  }
+}

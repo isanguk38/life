@@ -38,6 +38,16 @@ export const listLimitSchema = z.coerce.number().int().min(1).max(100).default(5
 export const ReviewStatuses = ['CONFIRMED', 'PENDING'] as const;
 export type ReviewStatus = (typeof ReviewStatuses)[number];
 
+/** 카테고리를 정한 방법 (Phase 4.5 자동 분류) */
+export const CategorySources = ['MANUAL', 'MEMORY', 'DICTIONARY', 'MODEL'] as const;
+export type CategorySource = (typeof CategorySources)[number];
+export const CATEGORY_SOURCE_LABEL: Record<CategorySource, string> = {
+  MANUAL: '직접 고름',
+  MEMORY: '전에 고른 값',
+  DICTIONARY: '브랜드 사전',
+  MODEL: 'AI 분류',
+};
+
 export const TransactionKinds = ['INCOME', 'EXPENSE'] as const;
 export const transactionKindSchema = z.enum(TransactionKinds);
 export type TransactionKind = z.infer<typeof transactionKindSchema>;
@@ -139,6 +149,10 @@ export interface TransactionDto {
   memo: string | null;
   merchant: string | null;
   reviewStatus: ReviewStatus;
+  /** 카테고리를 정한 방법 (자동 분류면 MEMORY·DICTIONARY·MODEL) */
+  categorySource: CategorySource | null;
+  /** 자동 분류 확신도 0~100 */
+  categoryConfidence: number | null;
   /** 결제 알림으로 만든 거래의 원본 정보 */
   capture: { appName: string; text: string; isCancel: boolean; possibleDuplicate: boolean } | null;
   /** 다른 모듈이 만든 거래면 출처 (예: shopping_item, notification). shopping_item은 해당 모듈에서만 취소 가능 */

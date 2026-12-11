@@ -100,7 +100,7 @@
 | PUT/DELETE | `/finance/budgets/:categoryId` | 월 예산 설정 / 해제 |
 | GET | `/finance/summary` 응답의 `pendingReviewCount` | 결제 알림으로 들어온 확인 전 거래 수 (월 무관) |
 | GET | `/finance/transactions?month&kind&categoryId&accountId&review=PENDING&limit&cursor` | 거래 목록 (무효 거래 포함, `voided`). `review=PENDING`이면 확인 전 거래만. 알림 거래는 `capture`(앱 이름·원문·취소·중복 의심) 포함 |
-| POST/PATCH/DELETE | `/finance/transactions[/:id]` | 직접 기록한 거래와 결제 알림 거래(`sourceType='notification'`)만 수정·삭제 가능 (장보기 등 출처 거래 → 409 `TRANSACTION_MANAGED_BY_SOURCE`). `merchant`(결제한 곳), PATCH `confirm: true` → 확인 완료. 결제한 곳+카테고리가 있으면 기억. 알림 거래 삭제 시 원본 알림은 `DISMISSED` |
+| POST/PATCH/DELETE | `/finance/transactions[/:id]` | 직접 기록한 거래와 결제 알림 거래(`sourceType='notification'`)만 수정·삭제 가능 (장보기 등 출처 거래 → 409 `TRANSACTION_MANAGED_BY_SOURCE`). `merchant`(결제한 곳), PATCH `confirm: true` → 확인 완료. 결제한 곳+카테고리가 있으면 기억. 응답에 `categorySource`(MANUAL·MEMORY·DICTIONARY·MODEL)·`categoryConfidence`(0~100), 사람이 카테고리를 바꾸면 MANUAL. 알림 거래 삭제 시 원본 알림은 `DISMISSED` |
 | GET | `/finance/merchants` | 결제한 곳 → 카테고리 기억 목록 (자동 채움용) |
 | POST | `/finance/capture/enrollments` | 휴대폰 연결 코드 발급 (MEMBER, 8자, 10분, 1회용) |
 | GET | `/finance/capture/devices` | 연결된 휴대폰 목록 |

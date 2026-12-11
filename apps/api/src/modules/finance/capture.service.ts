@@ -25,7 +25,8 @@ import { randomToken, sha256 } from '../../common/crypto';
 import { CaptureDeviceContext, WorkspaceMemberContext } from '../../common/request-context';
 import { money, toDbDate } from '../../common/values';
 import { AuditService } from '../../core/audit/audit.service';
-import { FinanceService } from './finance.service';
+import { extractMerchant } from '@life-os/categorizer';
+import { AutoCategory, FinanceService } from './finance.service';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
 import { isUniqueViolation, PrismaService } from '../../infrastructure/prisma.service';
 
@@ -170,6 +171,8 @@ export class CaptureService {
     const title = item.title ? maskSensitiveNumbers(item.title) : null;
     const text = maskSensitiveNumbers(item.text);
     const parsed = parsePaymentNotification(title, text);
+    // 결제한 곳(입출금이면 상대방)을 본문에서 뽑는다. 못 뽑으면 사람이 입력 (Phase 4.5)
+    const merchant = parsed.amount === null || parsed.ignore ? null : (extractMerchant(text)?.slice(0, 60) ?? null);
     const postedAt = new Date(item.postedAt);
     const status = parsed.ignore ? 'IGNORED' : parsed.amount === null ? 'NO_AMOUNT' : 'CREATED';
 
@@ -178,6 +181,7 @@ export class CaptureService {
         const captureId = randomUUID();
         let transactionId: string | null = null;
         let possibleDuplicateOfId: string | null = null;
+        let categorized: AutoCategory | null = null;
 
         if (status === 'CREATED' && parsed.amount !== null) {
           // 같은 금액·종류가 2분 안에 이미 들어왔으면 (카드사 + 결제앱 알림 등) 중복 의심으로 표시만 한다
@@ -197,6 +201,11 @@ export class CaptureService {
           });
           possibleDuplicateOfId = near?.id ?? null;
 
+          // 카테고리 자동 분류. 확신이 높아도 취소·환불·중복 의심은 사람이 확인한다
+          const auto = await this.finance.classifyCaptured(tx, device.workspaceId, parsed.kind, merchant, `${title ?? ''}\n${text}`);
+          const autoConfirm = auto.autoConfirm && !parsed.isCancel && possibleDuplicateOfId === null;
+          categorized = auto;
+
           const created = await tx.transaction.create({
             data: {
               workspaceId: device.workspaceId,
@@ -204,7 +213,11 @@ export class CaptureService {
               amount: BigInt(parsed.amount),
               currency,
               occurredOn: toDbDate(todayIn(timezone, postedAt)),
-              reviewStatus: 'PENDING',
+              merchant,
+              categoryId: auto.categoryId,
+              categorySource: auto.source,
+              categoryConfidence: auto.confidence,
+              reviewStatus: autoConfirm ? 'CONFIRMED' : 'PENDING',
               sourceType: NOTIFICATION_SOURCE,
               sourceId: captureId,
               createdById: device.userId,
@@ -241,7 +254,12 @@ export class CaptureService {
             actorId: device.userId,
             entityType: 'transaction',
             entityId: transactionId,
-            metadata: { kind: parsed.kind, source: NOTIFICATION_SOURCE, app: item.appName },
+            metadata: {
+              kind: parsed.kind,
+              source: NOTIFICATION_SOURCE,
+              app: item.appName,
+              ...(categorized?.source ? { categorySource: categorized.source, categoryConfidence: categorized.confidence, autoConfirmed: categorized.autoConfirm } : {}),
+            },
           });
         }
         return status;

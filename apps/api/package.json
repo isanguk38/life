@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",
+    "@life-os/categorizer": "workspace:*",
     "@life-os/contracts": "workspace:*",
     "@life-os/database": "workspace:*",
     "@nestjs/common": "^11.2.12",

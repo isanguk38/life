@@ -21,6 +21,7 @@
 | `apps/web` | Next.js 웹 앱 (PC + 모바일 PWA) |
 | `packages/contracts` | API 요청·응답 Zod 스키마, 모듈/위젯 레지스트리, 에러 코드. 프론트·백엔드가 공유하는 유일한 계약 |
 | `packages/database` | Prisma 스키마, 마이그레이션, Prisma Client |
+| `packages/categorizer` | 결제 알림 결제한 곳 추출·카테고리 분류 (직접 작성한 학습 데이터, 학습 스크립트, 사전·모델). 외부 서비스 없음. `docs/AI_CATEGORIZATION.md` |
 | `apps/capture-android` | Android 결제 알림 수집 앱 (Kotlin, Phase 2.5). Gradle로 별도 빌드 |
 | `docs/` | 설계 문서 (변경 시 함께 갱신) |
 

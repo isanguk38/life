@@ -7,7 +7,7 @@
 | 2.5 결제 알림 자동 등록 | 안드로이드 수집기(NotificationListenerService, `apps/capture-android`) → 재정 거래 자동 등록(미분류·확인 전), 중복 의심 표시, 결제한 곳별 카테고리 제안, 기기 등록·해제. 문서: [PAYMENT_NOTIFICATION.md](PAYMENT_NOTIFICATION.md) | **완료 (2026-12-11)** |
 | 3 Connected Life | Life Graph, Outbox/Domain Events, Worker, Calendar, Tasks, Maintenance, Subscription, 통합 검색 v1 | **완료 (2026-12-11)** |
 | 4 Automation | Rule Engine, Scheduler, Action Engine, 앱 안 알림, 단계형 규칙 편집기, 실행 이력. 문서: [AUTOMATION_ENGINE.md](AUTOMATION_ENGINE.md) | **완료 (2026-12-11)** |
-| 4.5 AI 자동 분류 | 결제 알림에서 결제한 곳 추출 + 카테고리 자동 분류(공간 기억 → 브랜드·업종 사전 → 로컬 분류 모델, 확신도 높을 때만 자동 확인), 직접 만든 학습·평가 데이터, 분류 결과를 자동화 조건으로 사용. 자동화 실행 자체에는 AI를 쓰지 않음. 문서: [AI_CATEGORIZATION.md](AI_CATEGORIZATION.md) | 예정 |
+| 4.5 AI 자동 분류 | 결제 알림에서 결제한 곳 추출 + 카테고리 자동 분류(공간 기억 → 브랜드·업종 사전 → 로컬 분류 모델, 확신도 높을 때만 자동 확인), 직접 만든 학습·평가 데이터, 분류 결과를 자동화 조건으로 사용. 자동화 실행 자체에는 AI를 쓰지 않음. 문서: [AI_CATEGORIZATION.md](AI_CATEGORIZATION.md) | **완료 (2026-12-11)** |
 | 5 Shared Life | Web Push(push_subscriptions), 가족 기능 고도화, 소유권 이전, WebSocket 실시간 동기화, Life QR, PWA 설치·카메라 스캔 | 예정 |
 | 6 Advanced Modules | Health, Vehicle, Documents, 2D 공간 편집기(Konva), 커스텀 모듈, 템플릿 공유 | 예정 |
 | 7 Production Readiness | 보안 점검, k6 부하 테스트, 백업·복원·내보내기, 모니터링, CI/CD | 예정 |
@@ -49,7 +49,20 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 - 장보기 목록은 Workspace당 하나(shopping_items). 목록 여러 개는 필요 시 추가.
 - 통화는 Workspace 기본 통화 하나.
 
-## Phase 4 결과
+## Phase 4.5 결과
+
+| # | 작업 | 산출물 |
+| --- | --- | --- |
+| 1 | 학습 데이터 직접 작성: 브랜드 550개(이름 879개)·업종 단어 377개·접두어 155개·알림 형식 30개 + 라벨 기준, 고정 시드 합성 데이터 생성 | `packages/categorizer/data`, `scripts/build-data.mjs` |
+| 2 | 결제한 곳 추출(공통 규칙), 브랜드 사전, 글자 n-gram 다항 로지스틱 회귀 학습·온도 보정·평가 리포트 | `scripts/train.mjs`, `src/`, `reports/eval.md` |
+| 3 | 재정 연결: 알림 처리 트랜잭션에서 추출·분류, 공간 기억 우선, 출처별 자동 확인 기준, 취소·중복 의심은 사람 확인, `transactions.category_source/confidence` | `20261211044834_phase4_5_auto_categorize`, `FinanceService.classifyCaptured` |
+| 4 | 이벤트·자동화: `transaction.*`에 category·categorySource, 트리거 필드, 템플릿 "식비 3만 원 이상 알림" | `packages/contracts` |
+| 5 | Web: "자동 분류" 배지·근거(확신도) | `apps/web/src/modules/finance/finance-page.tsx` |
+| 6 | 테스트: 분류 단위 28건, API e2e 7건 추가, Playwright(브랜드 알림 자동 분류) | `categorizer.spec.ts`, `capture.e2e-spec.ts`, `life.spec.ts` |
+
+평가(합성 평가셋, 학습에 없는 브랜드·가게): 결제한 곳 추출 99.9%, 동네 가게 99.4%, 전체 흐름 96.1%, 자동 확인 오류 0%.
+**실제 알림 100건 비교는 아직 안 했다** — 합성 데이터라 실제 정확도는 낮을 수 있다 (AI_CATEGORIZATION §4).
+
 
 | # | 작업 | 산출물 |
 | --- | --- | --- |

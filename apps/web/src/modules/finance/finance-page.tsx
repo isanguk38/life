@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, BellRing, Plus, Receipt, Settings2, Trash2, Wa
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  CATEGORY_SOURCE_LABEL,
   FINANCE_ACCOUNT_TYPE_LABEL,
   FinanceAccountTypes,
   monthIn,
@@ -202,6 +203,11 @@ function TransactionList({ month, review, onEdit }: { month: string; review: boo
                             {t.merchant ?? t.categoryName ?? '미분류'}
                             {managed && <Badge>장보기</Badge>}
                             {pending && <Badge tone="warning">확인 전</Badge>}
+                            {isAutoCategorized(t) && (
+                              <span title={autoCategoryReason(t)}>
+                                <Badge tone="accent">자동 분류</Badge>
+                              </span>
+                            )}
                             {t.capture?.possibleDuplicate && <Badge tone="danger">중복 의심</Badge>}
                             {t.capture?.isCancel && <Badge>취소·환불</Badge>}
                             {t.voided && <Badge tone="warning">취소됨</Badge>}
@@ -443,6 +449,16 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
 }
 
 /** 거래 기록·수정. 빠른 기록에서도 재사용한다 */
+/** 사람이 아니라 기억·사전·AI 모델이 카테고리를 정한 거래 */
+function isAutoCategorized(t: TransactionDto): boolean {
+  return t.categoryId !== null && t.categorySource !== null && t.categorySource !== 'MANUAL';
+}
+function autoCategoryReason(t: TransactionDto): string {
+  if (!t.categorySource) return '';
+  const label = CATEGORY_SOURCE_LABEL[t.categorySource];
+  return t.categoryConfidence !== null && t.categorySource !== 'MEMORY' ? `${label} (확신도 ${t.categoryConfidence}%)` : label;
+}
+
 export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE' }: { transaction: TransactionDto | null; onClose: () => void; defaultKind?: TransactionKind }) {
   const { workspace } = useWorkspaceContext();
   const today = useWorkspaceToday();
@@ -540,6 +556,11 @@ export function TransactionDialog({ transaction, onClose, defaultKind = 'EXPENSE
               <p className="whitespace-pre-line break-words text-fg-muted">{transaction.capture.text}</p>
               {transaction.capture.possibleDuplicate && (
                 <p className="mt-1.5 text-[12px] text-fg-subtle">같은 금액이 2분 안에 다른 알림으로도 들어왔습니다. 같은 결제라면 하나를 삭제하세요.</p>
+              )}
+              {isAutoCategorized(transaction) && (
+                <p className="mt-1.5 text-[12px] text-fg-subtle">
+                  자동 분류: {transaction.categoryName} · {autoCategoryReason(transaction)}. 다른 카테고리를 고르면 다음부터 이 곳은 고른 값으로 채웁니다.
+                </p>
               )}
             </div>
           )}

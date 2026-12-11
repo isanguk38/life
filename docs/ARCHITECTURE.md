@@ -78,10 +78,10 @@ life-os/
 │   │   │       └── dashboard/
 │   │   └── test/                  # e2e (실 DB)
 │   ├── web/                       # Next.js
-│   └── worker/                    # Phase 3 (BullMQ 소비자) — 아직 없음
 ├── packages/
 │   ├── contracts/                 # Zod 스키마, 레지스트리, 에러 코드
-│   └── database/                  # Prisma schema, migrations
+│   ├── database/                  # Prisma schema, migrations
+│   └── categorizer/               # 결제 분류: 학습 데이터·스크립트·사전·모델 (P4.5)
 ├── infrastructure/{docker,nginx}/
 ├── docs/
 ├── docker-compose.yml
