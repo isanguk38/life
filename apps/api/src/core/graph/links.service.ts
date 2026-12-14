@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityRef, LinkRelation } from '@life-os/contracts';
-import type { Tx } from '../../infrastructure/prisma.service';
+import type { PrismaService, Tx } from '../../infrastructure/prisma.service';
 
 /**
  * Life Graph 저장소 (entity_links 소유). 다른 모듈에 의존하지 않는 쓰기 전용 기능만 둔다 →
@@ -20,6 +20,16 @@ export class LinksService {
     await tx.entityLink.deleteMany({
       where: { workspaceId, sourceType: source.type, sourceId: source.id, targetType: target.type, targetId: target.id, relation },
     });
+  }
+
+  /** 이 엔티티에서 나가는 특정 종류 연결의 대상 id (소유 모듈이 자기 화면에 연결 항목을 보여 줄 때) */
+  async targetsOf(db: Tx | PrismaService, workspaceId: string, source: EntityRef, targetType: EntityRef['type']): Promise<string[]> {
+    const rows = await db.entityLink.findMany({
+      where: { workspaceId, sourceType: source.type, sourceId: source.id, targetType },
+      select: { targetId: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => r.targetId);
   }
 
   /** 엔티티가 삭제되면 그 엔티티가 들어간 연결을 모두 지운다 (삭제 이벤트 Consumer) */

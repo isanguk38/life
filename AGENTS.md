@@ -82,11 +82,11 @@
 | audit | `apps/api/src/core/audit` | audit_logs |
 | dashboard | `apps/api/src/modules/dashboard` | dashboards, dashboard_widgets |
 | finance | `apps/api/src/modules/finance` | financial_accounts, transaction_categories, transactions, budgets, capture_enrollments, capture_devices, payment_captures, merchant_categories |
-| space | `apps/api/src/modules/space` | spaces |
+| space | `apps/api/src/modules/space` | spaces, space_layouts (2D 배치도, `SpaceLayoutService`) |
 | inventory | `apps/api/src/modules/inventory` | items, inventory_movements |
 | food | `apps/api/src/modules/food` | food_batches |
 | shopping | `apps/api/src/modules/shopping` | shopping_items |
-| files | `apps/api/src/modules/files` | files (+ S3 객체) |
+| files | `apps/api/src/modules/files` | files (+ S3 객체, 문서 파일은 `encrypted` AES-256-GCM) |
 | events | `apps/api/src/core/events` | outbox_events, processed_events |
 | graph | `apps/api/src/core/graph` | entity_links (조회는 각 모듈 공개 메서드로) |
 | tasks | `apps/api/src/modules/tasks` | tasks |
@@ -100,6 +100,10 @@
 | family | `apps/api/src/modules/family` | (데이터 없음, 할 일 분담은 `TasksService.loadByAssignee`) |
 | qr | `apps/api/src/modules/qr` | qr_codes, qr_access_logs |
 | scheduler | `apps/api/src/core/scheduler` | scheduler_runs (일일 작업은 각 모듈이 등록) |
+| health | `apps/api/src/modules/health` | health_records (기본 비공개, `HealthLogService`) |
+| vehicle | `apps/api/src/modules/vehicle` | vehicles, vehicle_logs |
+| documents | `apps/api/src/modules/documents` | documents, document_versions (파일 바이트는 files 모듈 `putDocument`·`readDocument`) |
+| custom | `apps/api/src/modules/custom` | custom_modules, custom_records, module_templates |
 
 다른 모듈 데이터가 필요하면 그 모듈 서비스의 공개 메서드(`tx`를 받는)를 호출한다. 예: 장보기 구매 → `InventoryService.applyMovement`,
 `FoodService.createFromSource`, `FinanceService.createFromSource`. 결과를 바로 보여줘야 하는 연동은 이 동기 호출을 유지하고,

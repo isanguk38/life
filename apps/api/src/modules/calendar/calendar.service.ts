@@ -7,6 +7,7 @@ import {
   EntitySummary,
   expandOccurrences,
   updateCalendarEventSchema,
+  WorkspaceRole,
 } from '@life-os/contracts';
 import type { CalendarEvent } from '@life-os/database';
 import { z } from 'zod';
@@ -19,6 +20,8 @@ import { ModuleRegistryService } from '../../core/module-registry/module-registr
 import { PrismaService } from '../../infrastructure/prisma.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { DocumentsService } from '../documents/documents.service';
+import { VehicleService } from '../vehicle/vehicle.service';
 import { TasksService } from '../tasks/tasks.service';
 
 const toDto = (e: CalendarEvent): CalendarEventDto => ({
@@ -48,9 +51,12 @@ export class CalendarService {
     private readonly tasks: TasksService,
     private readonly maintenance: MaintenanceService,
     private readonly subscriptions: SubscriptionService,
+    private readonly vehicles: VehicleService,
+    private readonly documents: DocumentsService,
   ) {}
 
-  async agenda(workspaceId: string, from: string, to: string): Promise<AgendaEntryDto[]> {
+  /** role: 요청한 멤버 역할. 그 멤버가 볼 수 있는 모듈(공개 범위)의 날짜만 모은다 */
+  async agenda(workspaceId: string, from: string, to: string, role: WorkspaceRole = 'OWNER'): Promise<AgendaEntryDto[]> {
     const rows = await this.prisma.calendarEvent.findMany({
       where: {
         workspaceId,
@@ -77,14 +83,12 @@ export class CalendarService {
         });
       }
     }
-    const [tasksOn, maintenanceOn, subscriptionOn] = await Promise.all([
-      this.modules.isEnabled(workspaceId, 'tasks'),
-      this.modules.isEnabled(workspaceId, 'maintenance'),
-      this.modules.isEnabled(workspaceId, 'subscription'),
-    ]);
-    if (tasksOn) entries.push(...(await this.tasks.agenda(workspaceId, from, to)));
-    if (maintenanceOn) entries.push(...(await this.maintenance.agenda(workspaceId, from, to)));
-    if (subscriptionOn) entries.push(...(await this.subscriptions.agenda(workspaceId, from, to)));
+    const visible = await this.modules.visibleSet(workspaceId, role);
+    if (visible.has('tasks')) entries.push(...(await this.tasks.agenda(workspaceId, from, to)));
+    if (visible.has('maintenance')) entries.push(...(await this.maintenance.agenda(workspaceId, from, to)));
+    if (visible.has('subscription')) entries.push(...(await this.subscriptions.agenda(workspaceId, from, to)));
+    if (visible.has('vehicle')) entries.push(...(await this.vehicles.agenda(workspaceId, from, to)));
+    if (visible.has('documents')) entries.push(...(await this.documents.agenda(workspaceId, from, to)));
     return entries.sort(
       (a, b) => a.startsOn.localeCompare(b.startsOn) || (a.startTime ?? '').localeCompare(b.startTime ?? '') || a.title.localeCompare(b.title, 'ko'),
     );

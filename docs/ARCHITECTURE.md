@@ -45,6 +45,9 @@ Life OS는 **Modular Monolith**로 시작한다. 하나의 NestJS 프로세스 �
 | 스타일 | Tailwind CSS 4, Radix UI 프리미티브 기반 shadcn 스타일 컴포넌트 | 컴포넌트는 `apps/web/src/components/ui`에 소유 |
 | 서버 상태 / 클라이언트 상태 | TanStack Query 5 / Zustand 5 | |
 | 대시보드 | react-grid-layout | |
+| 2D 배치도 | Konva 10 + react-konva 19 (MIT) | Phase 6, 브라우저 전용으로 지연 로드 |
+| 차트 | 직접 그린 SVG·HTML (추세선, 월별 막대) | Phase 6. 차트 라이브러리는 아직 쓰지 않음 |
+| 파일 암호화 | Node `crypto` AES-256-GCM | Phase 6 문서 (`FILE_ENCRYPTION_KEY`) |
 | API | NestJS 11 (Express) | Nest 12는 생태계 호환 확인 후 전환 |
 | 검증 | Zod 4 (packages/contracts 공유) | Swagger 스키마도 Zod에서 생성 |
 | DB | PostgreSQL 16+ (로컬 18 검증), Prisma 6 | Prisma 7+는 드라이버 어댑터 전환 검토 후 |
@@ -54,7 +57,7 @@ Life OS는 **Modular Monolith**로 시작한다. 하나의 NestJS 프로세스 �
 | 큐 | Redis + BullMQ | Phase 3(Outbox 릴레이)부터 사용 |
 | 배포 | Docker Compose + Nginx | |
 
-Phase 1 이후 도입 예정 라이브러리(FullCalendar, ECharts, React Flow, Konva.js)는 해당 Phase 시작 시 버전·라이선스를 검증한다.
+Phase 1 이후 도입 예정 라이브러리(FullCalendar, ECharts, React Flow)는 해당 Phase 시작 시 버전·라이선스를 검증한다 (Konva는 Phase 6에 MIT 확인 후 도입).
 FullCalendar 프리미엄 플러그인은 상용 라이선스이므로 MIT 범위 기능만 사용한다.
 
 ## 3. 모노레포 구조

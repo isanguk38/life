@@ -9,7 +9,7 @@
 | 4 Automation | Rule Engine, Scheduler, Action Engine, 앱 안 알림, 단계형 규칙 편집기, 실행 이력. 문서: [AUTOMATION_ENGINE.md](AUTOMATION_ENGINE.md) | **완료 (2026-12-11)** |
 | 4.5 AI 자동 분류 | 결제 알림에서 결제한 곳 추출 + 카테고리 자동 분류(공간 기억 → 브랜드·업종 사전 → 로컬 분류 모델, 확신도 높을 때만 자동 확인), 직접 만든 학습·평가 데이터, 분류 결과를 자동화 조건으로 사용. 자동화 실행 자체에는 AI를 쓰지 않음. 문서: [AI_CATEGORIZATION.md](AI_CATEGORIZATION.md) | **완료 (2026-12-11)** |
 | 5 Shared Life | Web Push(push_subscriptions), 가족 현황, 소유권 이전, 모듈 공개 범위, 실시간 동기화(SSE), Life QR, PWA 설치·카메라 스캔. 문서: [SHARED_LIFE.md](SHARED_LIFE.md) | **완료 (2026-12-11)** |
-| 6 Advanced Modules | Health, Vehicle, Documents, 2D 공간 편집기(Konva), 커스텀 모듈, 템플릿 공유 | 예정 |
+| 6 Advanced Modules | Health(기본 비공개), Vehicle(연비·유지비 → 재정·교체 주기 → 유지보수), Documents(AES-256-GCM 암호화·버전·다운로드 감사), 2D 공간 배치도(Konva), 나만의 모듈, 템플릿 공유. 문서: [ADVANCED_MODULES.md](ADVANCED_MODULES.md) | **완료 (2026-12-14)** |
 | 7 Production Readiness | 보안 점검, k6 부하 테스트, 백업·복원·내보내기, 모니터링, CI/CD, **서버 배포 구성 (어디에 띄울지 포함, 맨 마지막에 결정)** | 예정 |
 
 ## Phase 1 상세 계획
@@ -48,6 +48,26 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 - 모듈 간 연동은 Outbox 이벤트가 아니라 **같은 트랜잭션 안의 공개 서비스 메서드 호출**로 처리한다 (EVENT_SPEC §4).
 - 장보기 목록은 Workspace당 하나(shopping_items). 목록 여러 개는 필요 시 추가.
 - 통화는 Workspace 기본 통화 하나.
+
+## Phase 6 결과
+
+| # | 작업 | 산출물 |
+| --- | --- | --- |
+| 1 | 스키마: health_records, vehicles, vehicle_logs, documents, document_versions, space_layouts, custom_modules, custom_records, module_templates, files.encrypted + CHECK 제약 (추가만) | `20261211080000_phase6_advanced_modules` |
+| 2 | 건강: 지표 6종, 기본 비공개(OWNER 포함), 공유한 기록만 다른 멤버에게, 감사·검색·실시간 제외 | `modules/health` |
+| 3 | 자동차: 주행거리 조건부 갱신, 비용 → 재정 지출·삭제 시 취소, 가득 주유 구간 연비, 12개월 유지비, 교체 주기 → 유지보수 + 연결, 검사·보험 일일 검사 | `modules/vehicle` |
+| 4 | 문서: 애플리케이션 단 암호화, 내용 검사, 원자적 버전 번호, 다운로드 감사·이력, 일반 파일 경로 차단, 만료 일일 검사 | `modules/documents`, `files/file-crypto.ts` |
+| 5 | 2D 배치도: 낙관적 잠금, 물건 표시(물건 모듈 공개 메서드), Konva 편집기(끌기·크기·회전·격자·키보드·모바일 축척) | `space/space-layout.service.ts`, `web/modules/space/layout-editor.tsx` |
+| 6 | 나만의 모듈: 서버 칸 키, 칸 종류 고정, 기록 검증, 정의 낙관적 잠금 / 템플릿: 구조만 공개, 새 키로 설치, 설치 수 원자적 증가, 작성자만 중단 | `modules/custom` |
+| 7 | 연결: 캘린더(자동차·문서 날짜), Life Graph·검색 resolver, 자동화 트리거 2종·템플릿 2종(총 9종) | `calendar`, `graph`, `automation.ts` |
+| 8 | 테스트: 계약 단위 24건, 파일 단위 6건, API e2e 21건(주행거리·버전·배치도·모듈 정의·템플릿 설치 동시성 포함), 브라우저 확인(PC 1280·375px) | `advanced.spec.ts`, `advanced.e2e-spec.ts` |
+
+Phase 6에서 설계와 다르게 한 것:
+- **문서는 서명 URL 대신 API가 복호화해 보낸다** (저장소 SSE도 쓰지 않음). 매번 권한 확인·감사 로그를 거치고 저장소에는 암호문만 남기려고 (SECURITY.md).
+- workout_records·vehicle_maintenances 테이블은 만들지 않았다. 운동은 health_records의 WORKOUT 지표, 차량 정비는 vehicle_logs와 유지보수 모듈로 처리한다.
+- 차트는 ECharts 대신 작은 SVG·HTML로 직접 그렸다 (추세선·월별 막대 두 가지뿐이라).
+- 함께 고친 것: 캘린더 일정 모음이 모듈 공개 범위를 무시하던 Phase 5 누수, 업로드 파일 한글 이름 깨짐(Phase 2부터), 공간·자동화 모듈의 끝난 "예정" 문구.
+- 예정으로 남긴 것: 문서별 열람 권한·OCR·암호화 키 교체, 주행거리 기준 교체 주기, 나만의 모듈 공개 범위·자동화 연결, Playwright 시나리오.
 
 ## Phase 5 결과
 

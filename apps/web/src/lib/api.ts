@@ -107,3 +107,34 @@ export async function api<T>(path: string, options: RequestOptions = {}, attempt
 }
 
 export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
+
+/** 파일 내려받기 (문서). 로그인 만료면 한 번 새로 받고 다시 시도한다. 파일 이름은 Content-Disposition에서 */
+export async function apiDownload(path: string, attempt = 0): Promise<{ blob: Blob; fileName: string | null }> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, { credentials: 'same-origin' });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없습니다. 네트워크 상태를 확인하세요');
+  }
+  if (res.ok) {
+    const cd = res.headers.get('Content-Disposition') ?? '';
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+    return { blob: await res.blob(), fileName: m ? decodeURIComponent(m[1]!) : null };
+  }
+  const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
+  const err = new ApiError(res.status, body?.error.code ?? 'INTERNAL', body?.error.message ?? '파일을 받지 못했습니다');
+  if (attempt === 0 && res.status === 401 && err.code === 'UNAUTHENTICATED' && (await refreshSession())) return apiDownload(path, 1);
+  throw err;
+}
+
+/** 받은 파일을 브라우저 다운로드로 저장 */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

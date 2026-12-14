@@ -158,8 +158,28 @@ CHECK 제약: 유지보수 주기 1~365, 비용·구독 금액 > 0, 결제일 1~
 - QR 대상(물건·장소)은 다른 모듈 소유라 FK를 두지 않는다. 열 때 해당 모듈 공개 메서드로 존재·이름을 확인한다.
 - 같은 대상의 쓰는 중인 QR 1개는 advisory lock으로 보장한다 (부분 unique 대신: Prisma 스키마로 표현하지 못해서).
 
-## 9. 이후 Phase 테이블 (예정)
+## 9. Phase 6 테이블 (구현됨)
+
+설계: [ADVANCED_MODULES.md](ADVANCED_MODULES.md). 마이그레이션 `20261211080000_phase6_advanced_modules` (추가만, 기존 데이터 변경 없음).
+
+| 테이블 | 소유 모듈 | 용도 | 핵심 제약 |
+| --- | --- | --- | --- |
+| health_records | health | 지표(HealthMetric)·저장 단위 정수 값·날짜·운동 종류·메모·`shared` | `value` 0 초과 400,000 이하 CHECK, workspace·user CASCADE |
+| vehicles | vehicle | 이름·번호판·연료(VehicleFuel)·주행거리·검사/보험 만료일·보관 | `(workspace_id, name)` UNIQUE, `odometer >= 0` CHECK |
+| vehicle_logs | vehicle | 주유·정비·기타(VehicleLogKind), 주행거리, 비용+통화, 연료량, 가득 여부, 재정 거래 id | 값 CHECK(비용·통화는 둘 다 있거나 둘 다 없음 등), vehicle CASCADE. `transaction_id`는 다른 모듈 소유라 FK 없음 |
+| documents | documents | 제목·분류(DocumentCategory)·만료일·메모·`current_version`·보관 | `current_version >= 0` CHECK |
+| document_versions | documents | 문서 버전 → files 행 | `(document_id, version)` UNIQUE, `file_id` UNIQUE, `version >= 1` CHECK, file FK NO ACTION (문서 삭제 경로로만 지움) |
+| space_layouts | space | 장소당 배치도 (방 크기 cm, 도형 JSON, version) | PK `space_id`, 크기 100–5000 CHECK, `jsonb_typeof(shapes)='array'`, space CASCADE |
+| custom_modules | custom | 나만의 모듈 정의 (칸 JSON, version, 설치한 템플릿) | `(workspace_id, name)` UNIQUE, fields 배열 CHECK, template SET NULL |
+| custom_records | custom | 나만의 모듈 기록 (`data` JSON 객체) | data 객체 CHECK, module CASCADE |
+| module_templates | custom | 구조만 담은 공개 템플릿 (작성자, 원본 모듈, 설치 수, 공개 여부) | `install_count >= 0` CHECK, author·source SET NULL (Workspace에 속하지 않음) |
+
+- `files`에 `encrypted` 컬럼 추가 (기본 false = 기존 물건 사진 그대로). 문서 파일만 true, `purpose='document'`.
+- 금액(`vehicle_logs.cost`)은 정수 최소 화폐 단위 + 통화 코드. 건강 값도 정수(g, 0.1%, 분, ml, 걸음).
+- 나만의 모듈 기록 값은 JSON이라 DB가 칸 종류를 보장하지 못한다. 서버가 `validateCustomRecord`로 검증한 값만 저장한다.
+
+## 10. 이후 Phase 테이블 (예정)
 
 | Phase | 테이블 |
 | --- | --- |
-| 6 | health_records, workout_records, vehicles, vehicle_maintenances, documents, document_versions, space_layouts, custom_module_definitions |
+| 7 | 백업·내보내기 작업 기록 등 (Phase 7에서 설계) |

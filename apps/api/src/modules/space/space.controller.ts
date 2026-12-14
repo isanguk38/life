@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { createSpaceSchema, SpaceDto, updateSpaceSchema } from '@life-os/contracts';
+import { createSpaceSchema, saveLayoutSchema, SpaceDto, SpaceLayoutDto, updateSpaceSchema } from '@life-os/contracts';
 import { z } from 'zod';
 import { CurrentMember, RequireModule, RequireRole, WorkspaceMemberContext } from '../../common/request-context';
 import { ApiZodBody, zod } from '../../common/zod';
 import { WorkspaceGuard } from '../../core/permissions/workspace.guard';
+import { SpaceLayoutService } from './space-layout.service';
 import { SpaceService } from './space.service';
 
 @ApiTags('space')
@@ -12,7 +13,27 @@ import { SpaceService } from './space.service';
 @UseGuards(WorkspaceGuard)
 @RequireModule('space')
 export class SpaceController {
-  constructor(private readonly spaces: SpaceService) {}
+  constructor(
+    private readonly spaces: SpaceService,
+    private readonly layouts: SpaceLayoutService,
+  ) {}
+
+  /** 2D 배치도 (Phase 6). 저장한 적 없으면 기본 크기·빈 도형 + version 0 */
+  @Get(':id/layout')
+  layout(@CurrentMember() m: WorkspaceMemberContext, @Param('id', ParseUUIDPipe) id: string): Promise<SpaceLayoutDto> {
+    return this.layouts.get(m, id);
+  }
+
+  @Put(':id/layout')
+  @RequireRole('MEMBER')
+  @ApiZodBody(saveLayoutSchema)
+  saveLayout(
+    @CurrentMember() m: WorkspaceMemberContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(zod(saveLayoutSchema)) body: z.output<typeof saveLayoutSchema>,
+  ): Promise<SpaceLayoutDto> {
+    return this.layouts.save(m, id, body);
+  }
 
   @Get()
   list(@CurrentMember() m: WorkspaceMemberContext): Promise<SpaceDto[]> {

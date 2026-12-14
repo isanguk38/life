@@ -37,6 +37,12 @@ export interface DomainEventPayloads {
   'subscription.payment_due': { subscriptionId: string; name: string; amount: number; dueOn: string; daysLeft: number };
   /** 앱 안 알림 생성 (Phase 5) → 휴대폰 푸시 전송 Consumer. 같은 dedupeKey로 만든 사용자별 알림 */
   'notification.created': { dedupeKey: string; userIds: string[] };
+  /** 스케줄러 일일 작업 (Phase 6): 검사·보험 만료가 30일 이내(지난 것 7일까지)인 자동차 */
+  'vehicle.due': { vehicleId: string; name: string; kind: 'inspection' | 'insurance'; dueOn: string; daysLeft: number };
+  'vehicle.deleted': { vehicleId: string };
+  /** 스케줄러 일일 작업 (Phase 6): 유효기간이 30일 이내(지난 것 7일까지)인 문서 */
+  'document.expiring': { documentId: string; title: string; category: string; expiresOn: string; daysLeft: number };
+  'document.deleted': { documentId: string };
 }
 
 export type DomainEventType = keyof DomainEventPayloads;
@@ -50,6 +56,8 @@ export const ENTITY_DELETED_EVENTS: Partial<Record<DomainEventType, { entity: En
   'calendar_event.deleted': { entity: 'calendar_event', idField: 'eventId' },
   'maintenance_rule.deleted': { entity: 'maintenance_rule', idField: 'ruleId' },
   'subscription.deleted': { entity: 'subscription', idField: 'subscriptionId' },
+  'vehicle.deleted': { entity: 'vehicle', idField: 'vehicleId' },
+  'document.deleted': { entity: 'document', idField: 'documentId' },
 };
 
 /** 재시도 한도 (넘으면 Dead Letter) */

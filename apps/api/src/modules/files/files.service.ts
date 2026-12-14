@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { ALLOWED_IMAGE_TYPES, FILE_MAX_BYTES, FilePurpose, StoredFileDto } from '@life-os/contracts';
+import { ALLOWED_DOCUMENT_TYPES, ALLOWED_IMAGE_TYPES, DOCUMENT_MAX_BYTES, FILE_MAX_BYTES, FilePurpose, StoredFileDto } from '@life-os/contracts';
 import type { StoredFile } from '@life-os/database';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
+import { env } from '../../infrastructure/env';
+import { decryptFile, encryptFile } from './file-crypto';
 import { StorageService } from './storage.service';
 
 const toDto = (f: StoredFile): StoredFileDto => ({
@@ -26,6 +28,24 @@ export function sniffImageType(buf: Buffer): (typeof ALLOWED_IMAGE_TYPES)[number
   }
   return null;
 }
+
+/** 문서: PDF(%PDF-) 또는 이미지 */
+export function sniffDocumentType(buf: Buffer): (typeof ALLOWED_DOCUMENT_TYPES)[number] | null {
+  if (buf.length >= 5 && buf.subarray(0, 5).toString('ascii') === '%PDF-') return 'application/pdf';
+  return sniffImageType(buf);
+}
+
+/**
+ * multer(busboy)는 multipart 파일 이름을 latin1로 읽는다. 브라우저는 UTF-8로 보내므로
+ * latin1 범위 글자만 있고 UTF-8로 다시 읽어 깨지지 않으면 UTF-8로 바꾼다 ("냉장고.pdf"가 "ëì¥ê³ .pdf"로 저장되던 문제).
+ */
+export function decodeUploadName(name: string): string {
+  if (!/[\u0080-\u00ff]/.test(name) || /[^\u0000-\u00ff]/.test(name)) return name;
+  const utf8 = Buffer.from(name, 'latin1').toString('utf8');
+  return utf8.includes('\ufffd') ? name : utf8;
+}
+
+export const cleanName = (name: string, fallback: string) => decodeUploadName(name).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200) || fallback;
 
 /** 업로드 파일. files 테이블 소유. 바이트는 StorageService(S3 호환)에 둔다 */
 @Injectable()
@@ -52,7 +72,7 @@ export class FilesService {
           workspaceId: member.workspaceId,
           storageKey,
           // 경로 구분자·제어 문자 제거 (표시용)
-          originalName: file.originalname.replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200) || 'image',
+          originalName: cleanName(file.originalname, 'image'),
           mimeType,
           size: file.size,
           purpose,
@@ -66,10 +86,72 @@ export class FilesService {
     }
   }
 
+  /** 일반 파일 열기 (물건 사진). 문서 파일은 문서 모듈의 다운로드(권한·이력 확인)로만 연다 */
   async open(workspaceId: string, id: string): Promise<{ file: StoredFileDto; stream: Readable }> {
     const file = await this.prisma.storedFile.findFirst({ where: { id, workspaceId } });
-    if (!file) throw Errors.notFound('파일');
+    if (!file || file.purpose === 'document') throw Errors.notFound('파일');
     return { file: toDto(file), stream: await this.storage.get(file.storageKey) };
+  }
+
+  private encryptionKey(): Buffer {
+    const key = env().FILE_ENCRYPTION_KEY;
+    if (!key) throw new AppError('FILE_ENCRYPTION_UNAVAILABLE', 503, '문서 암호화 키가 설정되지 않아 문서를 올리거나 열 수 없습니다');
+    return Buffer.from(key, 'base64');
+  }
+
+  /**
+   * 문서 파일 업로드 (문서 모듈용): PDF·이미지 10MB까지, 내용으로 형식 판별, AES-256-GCM으로 암호화해 저장.
+   * 저장소에 먼저 쓰고 DB 행은 호출한 쪽 트랜잭션에서 만든다 → 트랜잭션이 실패하면 removeObjects로 객체를 지운다.
+   */
+  async putDocument(
+    tx: Tx,
+    member: WorkspaceMemberContext,
+    file: { buffer: Buffer; originalname: string; size: number } | undefined,
+  ): Promise<{ file: StoredFileDto; storageKey: string }> {
+    if (!file) throw new AppError('VALIDATION_FAILED', 400, '파일을 선택하세요');
+    if (file.size > DOCUMENT_MAX_BYTES) throw new AppError('FILE_TOO_LARGE', 413, '파일이 너무 큽니다 (최대 10MB)');
+    const mimeType = sniffDocumentType(file.buffer);
+    if (!mimeType) throw new AppError('FILE_TYPE_UNSUPPORTED', 415, 'PDF, JPG, PNG, WEBP 파일만 올릴 수 있습니다');
+    const key = this.encryptionKey();
+    const id = randomUUID();
+    const storageKey = `workspaces/${member.workspaceId}/documents/${id}`;
+    await this.storage.put(storageKey, encryptFile(file.buffer, key), 'application/octet-stream');
+    try {
+      const created = await tx.storedFile.create({
+        data: {
+          id,
+          workspaceId: member.workspaceId,
+          storageKey,
+          originalName: cleanName(file.originalname, 'document'),
+          mimeType,
+          size: file.size,
+          purpose: 'document',
+          encrypted: true,
+          uploadedById: member.userId,
+        },
+      });
+      return { file: toDto(created), storageKey };
+    } catch (error) {
+      await this.storage.deleteQuietly([storageKey]);
+      throw error;
+    }
+  }
+
+  /** 문서 파일 열기 (문서 모듈이 권한 확인·이력 기록 후 호출). 복호화한 내용을 돌려준다 */
+  async readDocument(workspaceId: string, fileId: string): Promise<{ file: StoredFileDto; body: Buffer }> {
+    const file = await this.prisma.storedFile.findFirst({ where: { id: fileId, workspaceId, purpose: 'document' } });
+    if (!file) throw Errors.notFound('파일');
+    const stream = await this.storage.get(file.storageKey);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    const raw = Buffer.concat(chunks);
+    if (!file.encrypted) return { file: toDto(file), body: raw };
+    try {
+      return { file: toDto(file), body: decryptFile(raw, this.encryptionKey()) };
+    } catch (e) {
+      if (e instanceof AppError) throw e;
+      throw new AppError('INTERNAL', 500, '문서를 복호화하지 못했습니다 (키가 바뀌었거나 파일이 손상됨)');
+    }
   }
 
   /** 다른 모듈(물건 사진)이 파일 참조를 저장하기 전에 같은 Workspace의 이미지인지 확인한다 */
@@ -95,6 +177,9 @@ export class FilesService {
 
   async delete(member: WorkspaceMemberContext, id: string): Promise<void> {
     const keys = await this.prisma.$transaction(async (tx) => {
+      // 문서 파일은 문서 모듈에서만 지운다 (버전 기록과 함께)
+      const doc = await tx.storedFile.findFirst({ where: { id, workspaceId: member.workspaceId, purpose: 'document' }, select: { id: true } });
+      if (doc) throw Errors.notFound('파일');
       const keys = await this.deleteRecords(tx, member.workspaceId, [id]);
       if (!keys.length) throw Errors.notFound('파일');
       return keys;

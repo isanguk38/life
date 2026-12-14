@@ -67,6 +67,8 @@ model User {
   pushSubscriptions  PushSubscription[]
   createdQrCodes     QrCode[]
   qrAccessLogs       QrAccessLog[]
+  healthRecords      HealthRecord[]
+  moduleTemplates    ModuleTemplate[]
 
   @@map("users")
 }
@@ -147,6 +149,14 @@ model Workspace {
   foodBatches           FoodBatch[]
   shoppingItems         ShoppingItem[]
   files                 StoredFile[]
+  healthRecords         HealthRecord[]
+  vehicles              Vehicle[]
+  vehicleLogs           VehicleLog[]
+  documents             Document[]
+  documentVersions      DocumentVersion[]
+  spaceLayouts          SpaceLayout[]
+  customModules         CustomModule[]
+  customRecords         CustomRecord[]
 
   @@map("workspaces")
 }
@@ -541,11 +551,12 @@ model Space {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// 하위 공간이 있으면 삭제를 거부한다 (Restrict)
-  parent    Space?    @relation("SpaceTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children  Space[]   @relation("SpaceTree")
+  parent    Space?       @relation("SpaceTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Space[]      @relation("SpaceTree")
   items     Item[]
+  layout    SpaceLayout?
 
   @@index([workspaceId, parentId])
   @@map("spaces")
@@ -728,11 +739,14 @@ model StoredFile {
   size         Int
   /// 용도 (item_image)
   purpose      String   @db.VarChar(32)
+  /// 저장소 객체를 앱에서 AES-256-GCM으로 암호화했는지 (문서). size는 원본 크기
+  encrypted    Boolean  @default(false)
   uploadedById String?  @map("uploaded_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  items     Item[]
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  items            Item[]
+  documentVersions DocumentVersion[]
 
   @@index([workspaceId])
   @@map("files")
@@ -1247,4 +1261,256 @@ model QrAccessLog {
 
   @@index([qrCodeId, createdAt(sort: Desc)])
   @@map("qr_access_logs")
+}
+
+/**
+ * ───────────── Phase 6 Advanced Modules ─────────────
+ */
+
+/// 건강 기록 종류. 저장 단위: WEIGHT g, BODY_FAT 0.1%, SLEEP 분, WATER ml, STEPS 걸음, WORKOUT 분
+enum HealthMetric {
+  WEIGHT
+  BODY_FAT
+  SLEEP
+  WATER
+  STEPS
+  WORKOUT
+}
+
+/// 건강 기록 (health 모듈). 개인 정보: 기록한 사람만 보고, shared=true일 때만 같은 공간 멤버도 본다. 활동 피드에 남기지 않는다
+model HealthRecord {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  /// 기록한 사람 (= 기록의 주인)
+  userId      String       @map("user_id") @db.Uuid
+  metric      HealthMetric
+  /// 저장 단위 정수 값 (enum 설명 참고). 범위는 계약(HEALTH_METRIC_META)과 CHECK로 검증
+  value       Int
+  recordedOn  DateTime     @map("recorded_on") @db.Date
+  /// 운동 종류 (WORKOUT)
+  activity    String?      @db.VarChar(40)
+  note        String?      @db.VarChar(200)
+  /// 같은 공간 멤버에게 보여 주기 (기본: 나만)
+  shared      Boolean      @default(false)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, userId, metric, recordedOn])
+  @@map("health_records")
+}
+
+enum VehicleFuel {
+  GASOLINE
+  DIESEL
+  LPG
+  ELECTRIC
+  HYBRID
+  OTHER
+}
+
+/// 자동차 (vehicle 모듈)
+model Vehicle {
+  id              String      @id @default(uuid()) @db.Uuid
+  workspaceId     String      @map("workspace_id") @db.Uuid
+  name            String      @db.VarChar(40)
+  plate           String?     @db.VarChar(20)
+  fuel            VehicleFuel @default(GASOLINE)
+  /// 현재 주행거리 (km). 기록이 더 큰 값을 넣을 때만 올라간다 (조건부 갱신)
+  odometer        Int         @default(0)
+  /// 정기 검사 만료일
+  inspectionDueOn DateTime?   @map("inspection_due_on") @db.Date
+  /// 보험 만료일
+  insuranceDueOn  DateTime?   @map("insurance_due_on") @db.Date
+  archivedAt      DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdById     String?     @map("created_by_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  logs      VehicleLog[]
+
+  @@unique([workspaceId, name])
+  @@map("vehicles")
+}
+
+enum VehicleLogKind {
+  FUEL
+  SERVICE
+  OTHER
+}
+
+/// 자동차 기록: 주유·충전, 정비, 기타 비용. 비용은 재정 모듈이 켜져 있으면 지출(출처 vehicle)로도 기록된다
+model VehicleLog {
+  id            String         @id @default(uuid()) @db.Uuid
+  workspaceId   String         @map("workspace_id") @db.Uuid
+  vehicleId     String         @map("vehicle_id") @db.Uuid
+  kind          VehicleLogKind
+  loggedOn      DateTime       @map("logged_on") @db.Date
+  /// 기록 시점 주행거리 (km)
+  odometer      Int?
+  /// 비용 (최소 화폐 단위) + 통화
+  cost          BigInt?
+  currency      String?        @db.Char(3)
+  /// 연료량: ml (전기차는 Wh)
+  fuelAmount    Int?           @map("fuel_amount")
+  /// 가득 채움 여부 (연비 계산 기준)
+  fullTank      Boolean        @default(true) @map("full_tank")
+  note          String?        @db.VarChar(200)
+  /// 재정 모듈에 만든 지출 (없으면 NULL). 기록을 지우면 지출은 취소(voided) 처리
+  transactionId String?        @map("transaction_id") @db.Uuid
+  createdById   String?        @map("created_by_id") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vehicle   Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, loggedOn])
+  @@map("vehicle_logs")
+}
+
+enum DocumentCategory {
+  WARRANTY
+  RECEIPT
+  CONTRACT
+  INSURANCE
+  ID
+  CERTIFICATE
+  MANUAL
+  OTHER
+}
+
+/// 문서 (documents 모듈). 파일은 버전마다 files 행(암호화 저장)을 가리킨다
+model Document {
+  id             String           @id @default(uuid()) @db.Uuid
+  workspaceId    String           @map("workspace_id") @db.Uuid
+  title          String           @db.VarChar(80)
+  category       DocumentCategory @default(OTHER)
+  /// 유효기간 (보증 만료, 계약 종료 등)
+  expiresOn      DateTime?        @map("expires_on") @db.Date
+  notes          String?          @db.VarChar(500)
+  /// 마지막 버전 번호 (원자적 증가로 동시 업로드에도 겹치지 않음). 0이면 파일 없음
+  currentVersion Int              @default(0) @map("current_version")
+  archivedAt     DateTime?        @map("archived_at") @db.Timestamptz(3)
+  createdById    String?          @map("created_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  DocumentVersion[]
+
+  @@index([workspaceId, expiresOn])
+  @@map("documents")
+}
+
+/// 문서 파일 버전
+model DocumentVersion {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  documentId   String   @map("document_id") @db.Uuid
+  version      Int
+  /// files 행 (files 모듈 소유, 암호화 저장). 문서 삭제 시 같은 트랜잭션에서 files 모듈 메서드로 지운다
+  fileId       String   @unique @map("file_id") @db.Uuid
+  uploadedById String?  @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  document  Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  file      StoredFile @relation(fields: [fileId], references: [id], onDelete: NoAction)
+
+  @@unique([documentId, version])
+  @@map("document_versions")
+}
+
+/// 장소 2D 배치도 (space 모듈). 장소마다 하나. 도형은 JSON (계약 saveLayoutSchema로 검증)
+model SpaceLayout {
+  spaceId     String   @id @map("space_id") @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// 방 크기 (cm)
+  width       Int
+  height      Int
+  /// 도형 목록 [{id, kind, x, y, w, h, rotation, label, color, itemId, spaceId}]
+  shapes      Json
+  /// 낙관적 잠금 버전 (동시 편집 시 나중 저장은 409)
+  version     Int      @default(1)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  space     Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@map("space_layouts")
+}
+
+/// 나만의 모듈 정의 (custom 모듈). 칸 정의는 JSON [{key, label, type, required, options}]
+model CustomModule {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  name        String    @db.VarChar(40)
+  description String?   @db.VarChar(200)
+  /// Lucide 아이콘 이름
+  icon        String    @default("blocks") @db.VarChar(40)
+  fields      Json
+  /// 낙관적 잠금 버전
+  version     Int       @default(1)
+  /// 템플릿에서 설치했으면 그 템플릿 (템플릿이 지워지면 NULL)
+  templateId  String?   @map("template_id") @db.Uuid
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace          Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  template           ModuleTemplate?  @relation("InstalledFrom", fields: [templateId], references: [id], onDelete: SetNull)
+  records            CustomRecord[]
+  publishedTemplates ModuleTemplate[] @relation("PublishedFrom")
+
+  @@unique([workspaceId, name])
+  @@map("custom_modules")
+}
+
+/// 나만의 모듈 기록. 값은 칸 key → 값 JSON (계약 validateCustomRecord로 검증)
+model CustomRecord {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  moduleId    String   @map("module_id") @db.Uuid
+  data        Json
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  module    CustomModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId, createdAt(sort: Desc)])
+  @@map("custom_records")
+}
+
+/// 공유 템플릿: 나만의 모듈의 구조(이름·칸)만 담는다. 기록·공간 정보는 넣지 않는다. 공개하면 이 서버의 모든 사용자가 볼 수 있다
+model ModuleTemplate {
+  id             String   @id @default(uuid()) @db.Uuid
+  /// 만든 사람 (탈퇴하면 NULL, 템플릿은 남음)
+  authorId       String?  @map("author_id") @db.Uuid
+  /// 공개한 원본 모듈 (원본이 지워지면 NULL)
+  sourceModuleId String?  @map("source_module_id") @db.Uuid
+  name           String   @db.VarChar(40)
+  description    String?  @db.VarChar(300)
+  icon           String   @db.VarChar(40)
+  /// 칸 정의 스냅숏 (공개 시점)
+  fields         Json
+  published      Boolean  @default(true)
+  /// 설치 횟수 (원자적 증가)
+  installCount   Int      @default(0) @map("install_count")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  author       User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  sourceModule CustomModule?  @relation("PublishedFrom", fields: [sourceModuleId], references: [id], onDelete: SetNull)
+  installs     CustomModule[] @relation("InstalledFrom")
+
+  @@index([published, updatedAt(sort: Desc)])
+  @@map("module_templates")
 }

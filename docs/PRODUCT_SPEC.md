@@ -38,7 +38,7 @@
 | Calendar / Tasks / Maintenance / Subscription | 일정, 할 일·습관, 유지보수 주기, 정기결제 | 3 |
 | Automation | WHEN–IF–THEN 규칙, 스케줄러, 실행 이력, 편집기 | 4 |
 | Family / Life QR / PWA / 실시간 동기화 | 가족 현황, 소유권 이전, 모듈 공개 범위, QR, 휴대폰 알림, 모바일 설치, 실시간 동기화 ([SHARED_LIFE.md](SHARED_LIFE.md)) | 5 |
-| Health / Vehicle / Documents / 2D 공간 편집기 / 커스텀 모듈 | 고급 모듈 | 6 |
+| Health / Vehicle / Documents / 2D 공간 편집기 / 나만의 모듈·템플릿 | 건강 기록(기본 비공개), 자동차 연비·유지비·만료, 암호화 문서 보관, 장소 배치도, 칸을 직접 만드는 모듈과 구조 공유 ([ADVANCED_MODULES.md](ADVANCED_MODULES.md)) | 6 |
 | 운영 준비 | 보안 검증, 부하 테스트, 백업·복원, 모니터링 | 7 |
 
 ## 5. Phase 1 사용자 시나리오 (구현 범위)

@@ -59,6 +59,8 @@
 | `maintenance.due` (매일 아침) | name, daysLeft, dueOn |
 | `maintenance.completed` | name, cost, doneOn, nextDueOn |
 | `task.created`, `task.completed` | title |
+| `vehicle.due` (매일 아침, Phase 6) | name, kind(정기 검사·보험), daysLeft, dueOn |
+| `document.expiring` (매일 아침, Phase 6) | title, category, daysLeft, expiresOn |
 
 규칙을 저장할 때 Zod 스키마와 의미 검증(`definitionIssues`)을 함께 통과해야 한다.
 트리거 이벤트를 내는 모듈과 액션 대상 모듈이 꺼져 있으면 409 `MODULE_DISABLED`로 거부한다.
@@ -88,7 +90,7 @@ React Flow 노드 편집기 대신 **WHEN → IF → THEN 단계형 폼**으로 
 
 - 트리거를 고르면 그 이벤트의 필드로 조건 값 목록이 바뀐다. 필드 종류에 맞는 연산자와 값 입력(숫자·금액·예/아니오·선택지)이 나온다.
 - "값 넣기" 칩을 누르면 마지막으로 누른 입력칸에 `{{필드}}`를 넣는다.
-- 템플릿 갤러리 7종: 재고 부족 → 장보기, 소비기한 3일 전 알림, 구독 결제 하루 전 알림, 유지보수 당일 → 할 일, 큰 지출 알림, 식비 3만 원 이상 알림(Phase 4.5 자동 분류와 함께), 매주 토요일 청소 할 일.
+- 템플릿 갤러리 9종: 재고 부족 → 장보기, 소비기한 3일 전 알림, 구독 결제 하루 전 알림, 유지보수 당일 → 할 일, 큰 지출 알림, 식비 3만 원 이상 알림(Phase 4.5 자동 분류와 함께), 매주 토요일 청소 할 일, 문서 만료 30일 전 알림, 자동차 검사·보험 7일 전 알림 (Phase 6).
 - 편집기는 평평한 all/any 조건만 만든다. API로 만든 여러 단계 조건은 그대로 보존하고 "지우고 새로 만들기"만 제공한다.
 
 ## 5.1 Phase 5 연결

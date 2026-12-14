@@ -27,7 +27,7 @@ export const RECURRENCE_LABEL: Record<Recurrence, string> = {
 
 /* ───────────── Life Graph ───────────── */
 
-export const EntityTypes = ['transaction', 'item', 'space', 'task', 'calendar_event', 'maintenance_rule', 'subscription'] as const;
+export const EntityTypes = ['transaction', 'item', 'space', 'task', 'calendar_event', 'maintenance_rule', 'subscription', 'vehicle', 'document'] as const;
 export const entityTypeSchema = z.enum(EntityTypes);
 export type EntityType = z.infer<typeof entityTypeSchema>;
 
@@ -40,6 +40,8 @@ export const ENTITY_META: Record<EntityType, { module: ModuleKey; label: string 
   calendar_event: { module: 'calendar', label: '일정' },
   maintenance_rule: { module: 'maintenance', label: '유지보수' },
   subscription: { module: 'subscription', label: '구독' },
+  vehicle: { module: 'vehicle', label: '자동차' },
+  document: { module: 'documents', label: '문서' },
 };
 
 export const LinkRelations = ['related', 'pays'] as const;
@@ -181,7 +183,7 @@ export interface CalendarEventDto {
 /** 일정 화면 한 칸: 직접 만든 일정 + 다른 모듈의 날짜 (할 일 마감, 유지보수 예정, 구독 결제) */
 export interface AgendaEntryDto {
   key: string;
-  source: 'event' | 'task' | 'maintenance' | 'subscription';
+  source: 'event' | 'task' | 'maintenance' | 'subscription' | 'vehicle' | 'document';
   /** 원본 엔티티 id */
   id: string;
   title: string;

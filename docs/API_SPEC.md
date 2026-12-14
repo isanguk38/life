@@ -156,8 +156,8 @@
 
 | POST | `/files?purpose=item_image` | multipart `file`, JPEG/PNG/WEBP 5MB 이하 (매직 바이트 검사). MEMBER |
 | --- | --- | --- |
-| GET | `/files/:id/content` | 멤버만, API가 스트리밍 (공개 URL 없음) |
-| DELETE | `/files/:id` | MEMBER |
+| GET | `/files/:id/content` | 멤버만, API가 스트리밍 (공개 URL 없음). 문서 파일(`purpose=document`)은 404 (문서 API로만) |
+| DELETE | `/files/:id` | MEMBER. 문서 파일은 404 |
 
 저장소가 설정되지 않으면 503 `FILE_STORAGE_UNAVAILABLE`.
 
@@ -176,7 +176,7 @@
 
 ### Calendar (`calendar`)
 
-| GET | `/calendar/agenda?from&to` | 최대 62일. 일정(반복 펼침) + 켜진 모듈의 할 일 마감·유지보수 예정(지난 건 오늘 칸)·구독 결제일 → `AgendaEntryDto[]` |
+| GET | `/calendar/agenda?from&to` | 최대 62일. 일정(반복 펼침) + 켜진 모듈의 할 일 마감·유지보수 예정(지난 건 오늘 칸)·구독 결제일 + 자동차 검사·보험 만료(`vehicle`)·문서 만료(`document`) → `AgendaEntryDto[]`. **요청한 사람이 볼 수 있는 모듈만** (Phase 6 수정) |
 | --- | --- | --- |
 | GET | `/calendar/events/:id` | 일정 원본 |
 | POST | `/calendar/events` | `{ title, startsOn, endsOn?, startTime?, endTime?, recurrence, recurrenceUntil?, location?, notes? }` |
@@ -254,6 +254,40 @@
 | DELETE | `/me/push/subscriptions/:id` | 로그인 | 내 기기 구독 해제 |
 | POST | `/me/push/test` | 로그인 | 내 기기로 시험 알림 |
 | GET | `/workspaces/:id/live` | VIEWER | SSE `text/event-stream`. `data: { scope, action }` (데이터 내용 없음), 25초마다 `{ scope: 'ping' }` |
+
+### Phase 6 Advanced Modules (ADVANCED_MODULES.md)
+
+경로는 `/workspaces/:id` 아래. 조회는 VIEWER, 쓰기는 MEMBER가 기본이고 다르면 적었다.
+
+| Method | Path | 권한 | 설명 |
+| --- | --- | --- | --- |
+| GET | `/health/records?metric&from&to&userId&limit` | health | 내 기록. `userId`가 남이면 공유한 기록만 |
+| GET | `/health/summary?days&userId` | health | 지표별 최근값·평균·변화·하루 값 시리즈 `HealthSummaryDto` (`days` 7–366, 기본 30) |
+| GET | `/health/sharers` | health | 공유한 기록이 있는 다른 멤버 |
+| POST | `/health/records` | MEMBER | `{ metric, value(저장 단위 정수), recordedOn, activity?, note?, shared=false }` 범위 밖 400 |
+| PATCH·DELETE | `/health/records/:recordId` | 본인 | `{ shared?, note? }`. 남의 기록 404 |
+| GET | `/vehicles?archived` | vehicle | 평균 연비·올해 유지비 포함 |
+| GET | `/vehicles/:vehicleId` | vehicle | 기록·통계(12개월)·연결된 교체 주기 `VehicleDetailDto` |
+| POST·PATCH·DELETE | `/vehicles`, `/vehicles/:vehicleId` | MEMBER | 같은 이름 409 `DUPLICATE_NAME` |
+| POST | `/vehicles/:vehicleId/logs` | MEMBER | `{ kind, loggedOn, odometer?, cost?, fuelAmount?(ml·Wh), fullTank, note? }` 재정이 켜져 있으면 지출 기록 |
+| DELETE | `/vehicles/:vehicleId/logs/:logId` | MEMBER | 연결된 지출은 취소 처리 |
+| POST | `/vehicles/:vehicleId/maintenance` | MEMBER | `{ name, intervalUnit, intervalCount }` 유지보수 항목 생성 + 연결 |
+| GET | `/documents?category&q&archived&expiringWithin` | documents | 최신 버전·남은 날 포함 |
+| GET | `/documents/:docId` | documents | 버전 목록 + 최근 다운로드 20건 |
+| POST·PATCH·DELETE | `/documents`, `/documents/:docId` | MEMBER | 삭제 시 모든 버전 파일·저장소 객체 삭제 |
+| POST | `/documents/:docId/versions` | MEMBER | multipart `file`, PDF·JPEG·PNG·WEBP 10MB 이하(내용 검사, 아니면 415, 크면 413). 암호화 저장 |
+| GET | `/documents/:docId/download?version` | VIEWER | 복호화해 `attachment`·`no-store`로 전송, 감사 로그 `document.downloaded`. 키 없음 503 `FILE_ENCRYPTION_UNAVAILABLE` |
+| GET | `/spaces/:spaceId/layout` | space | `SpaceLayoutDto` (저장 전이면 version 0, 기본 400×300cm) |
+| PUT | `/spaces/:spaceId/layout` | MEMBER | `{ width, height, shapes[], version }` 낡은 version 409 `VERSION_CONFLICT`, 물건 모듈 꺼짐·안 보임 409 `MODULE_DISABLED` |
+| GET·POST | `/custom/modules` | custom / MEMBER | `{ name, description?, icon?, fields[] }` 칸 키는 서버가 만든다 |
+| PATCH | `/custom/modules/:moduleId` | MEMBER | `{ version, name?, fields?, archived? }` 칸 종류 변경 400 `CUSTOM_FIELD_CHANGE_INVALID`, 낡은 version 409 |
+| DELETE | `/custom/modules/:moduleId` | ADMIN | 기록 포함 삭제 |
+| GET·POST | `/custom/modules/:moduleId/records?q&limit` | custom / MEMBER | `{ data }` 칸 정의로 검증, 틀리면 400 `CUSTOM_RECORD_INVALID` |
+| PATCH·DELETE | `/custom/modules/:moduleId/records/:recordId` | MEMBER | |
+| POST | `/custom/templates` | ADMIN | `{ moduleId, description? }` 구조만 공개 (다시 공개하면 갱신) |
+| POST | `/custom/templates/:templateId/install` | ADMIN | `{ name? }` 새 키로 설치. 같은 이름 409, 없거나 중단됨 404 `TEMPLATE_NOT_FOUND` |
+| GET | `/templates?q&mine` (Workspace 밖) | 로그인 | 공개된 템플릿 |
+| DELETE | `/templates/:templateId` (Workspace 밖) | 작성자 | 공개 중단. 작성자가 아니면 404 |
 
 ### Health
 

@@ -13,3 +13,4 @@ export * from './connected';
 export * from './events';
 export * from './automation';
 export * from './shared';
+export * from './advanced';

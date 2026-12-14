@@ -67,6 +67,15 @@ import { TasksService } from './modules/tasks/tasks.service';
 import { FamilyController } from './modules/family/family.controller';
 import { FamilyService } from './modules/family/family.service';
 import { QrController, QrOpenController } from './modules/qr/qr.controller';
+import { HealthLogController } from './modules/health/health.controller';
+import { HealthLogService } from './modules/health/health.service';
+import { VehicleController } from './modules/vehicle/vehicle.controller';
+import { VehicleService } from './modules/vehicle/vehicle.service';
+import { DocumentsController } from './modules/documents/documents.controller';
+import { DocumentsService } from './modules/documents/documents.service';
+import { SpaceLayoutService } from './modules/space/space-layout.service';
+import { CustomController, TemplatesController } from './modules/custom/custom.controller';
+import { CustomService } from './modules/custom/custom.service';
 import { QrService } from './modules/qr/qr.service';
 import { PushController } from './core/push/push.controller';
 import { PushService } from './core/push/push.service';
@@ -133,6 +142,11 @@ import { LiveService } from './core/live/live.service';
     SubscriptionController,
     FamilyController,
     QrController,
+    HealthLogController,
+    VehicleController,
+    DocumentsController,
+    CustomController,
+    TemplatesController,
     QrOpenController,
     PushController,
     LiveController,
@@ -174,6 +188,11 @@ import { LiveService } from './core/live/live.service';
     PushService,
     LiveService,
     MaintenanceService,
+    HealthLogService,
+    VehicleService,
+    DocumentsService,
+    SpaceLayoutService,
+    CustomService,
     SubscriptionService,
     CalendarService,
     GraphService,

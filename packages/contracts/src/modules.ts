@@ -21,6 +21,7 @@ export const ModuleKeys = [
   'health',
   'vehicle',
   'documents',
+  'custom',
 ] as const;
 
 export const moduleKeySchema = z.enum(ModuleKeys);
@@ -74,7 +75,7 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
   m({
     key: 'space', name: '우리 집', description: '집 > 방 > 수납장 > 서랍 계층으로 실제 공간을 구성',
     icon: 'house', category: 'home', status: 'available', phase: 2, isCore: false, dependencies: [], navOrder: 20,
-    plannedFeatures: ['2D 평면도 편집기 (Phase 6)', '장소 QR (Phase 5)'],
+    plannedFeatures: [],
     events: [], automationActions: [],
   }),
   m({
@@ -117,7 +118,7 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
   m({
     key: 'automation', name: '자동화', description: 'WHEN–IF–THEN 생활 규칙으로 반복 작업 자동 처리',
     icon: 'workflow', category: 'system', status: 'available', phase: 4, isCore: false, dependencies: [], navOrder: 90,
-    plannedFeatures: ['휴대폰 푸시 알림 (Phase 5)', '알림 받기 설정', '조건 여러 단계 묶기 편집'],
+    plannedFeatures: ['알림 받기 설정', '조건 여러 단계 묶기 편집'],
     events: [], automationActions: ['notification.create'],
   }),
   m({
@@ -134,21 +135,27 @@ export const MODULE_REGISTRY: readonly ModuleManifest[] = [
   }),
   m({
     key: 'health', name: '건강', description: '체중, 운동, 수면, 영양제 기록',
-    icon: 'heart-pulse', category: 'life', status: 'planned', phase: 6, isCore: false, dependencies: [], navOrder: 50,
-    plannedFeatures: ['체중·체성분 기록', '운동 루틴', '수면·물 섭취', '영양제 일정'],
+    icon: 'heart-pulse', category: 'life', status: 'available', phase: 6, isCore: false, dependencies: [], navOrder: 50,
+    plannedFeatures: ['운동 루틴', '영양제 일정', '건강 앱 가져오기'],
     events: [], automationActions: [],
   }),
   m({
     key: 'vehicle', name: '자동차', description: '주유, 정비, 검사·보험 일정과 유지비',
-    icon: 'car', category: 'life', status: 'planned', phase: 6, isCore: false, dependencies: ['maintenance'], navOrder: 51,
-    plannedFeatures: ['주유·연비', '정비 이력', '소모품 교체 주기', '검사·보험 만료일', '유지비 통계'],
-    events: [], automationActions: [],
+    icon: 'car', category: 'life', status: 'available', phase: 6, isCore: false, dependencies: ['maintenance'], navOrder: 51,
+    plannedFeatures: ['주행거리 기준 교체 주기', '여러 사람 운전 기록 구분'],
+    events: ['vehicle.due', 'vehicle.deleted'], automationActions: [],
   }),
   m({
     key: 'documents', name: '문서', description: '보증서, 영수증, 계약서와 유효기간',
-    icon: 'file-text', category: 'life', status: 'planned', phase: 6, isCore: false, dependencies: [], navOrder: 52,
-    plannedFeatures: ['문서 보관·암호화', '유효기간·갱신 일정', '물건·지출 연결', '다운로드 이력'],
-    events: ['document.expiring'], automationActions: [],
+    icon: 'file-text', category: 'life', status: 'available', phase: 6, isCore: false, dependencies: [], navOrder: 52,
+    plannedFeatures: ['문서별 열람 권한', '사진 속 글자 읽기(OCR)'],
+    events: ['document.expiring', 'document.deleted'], automationActions: [],
+  }),
+  m({
+    key: 'custom', name: '나만의 모듈', description: '필요한 칸을 직접 만들어 쓰는 기록장. 템플릿으로 공유',
+    icon: 'blocks', category: 'system', status: 'available', phase: 6, isCore: false, dependencies: [], navOrder: 80,
+    plannedFeatures: ['모듈별 공개 범위', '다른 모듈과 연결', '자동화 트리거'],
+    events: [], automationActions: [],
   }),
 ];
 

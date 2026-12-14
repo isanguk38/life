@@ -30,6 +30,17 @@ export class AuditService {
     });
   }
 
+  /** 한 엔티티의 특정 action 기록 (최신순). 예: 문서 다운로드 이력 */
+  async listForEntity(workspaceId: string, entityType: string, entityId: string, actions: AuditAction[], limit = 20): Promise<{ at: string; actorId: string | null; metadata: Record<string, unknown> }[]> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { workspaceId, entityType, entityId, action: { in: actions } },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      select: { createdAt: true, actorId: true, metadata: true },
+    });
+    return rows.map((r) => ({ at: r.createdAt.toISOString(), actorId: r.actorId, metadata: (r.metadata ?? {}) as Record<string, unknown> }));
+  }
+
   /** Workspace 범위 활동 (최신순, 커서 페이지네이션) */
   /** hiddenPrefixes: 요청한 멤버가 볼 수 없는 모듈의 action 접두어 (Phase 5 공개 범위) */
   async listForWorkspace(workspaceId: string, limit: number, cursor?: string, hiddenPrefixes: string[] = []): Promise<ActivityPageDto> {

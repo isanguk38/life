@@ -16,8 +16,8 @@ import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useAgenda, useCalendarEvent, useCalendarMutations } from '@/lib/connected-queries';
 import { cn } from '@/lib/utils';
 
-const SOURCE_LABEL: Record<AgendaEntryDto['source'], string> = { event: '일정', task: '할 일', maintenance: '유지보수', subscription: '결제' };
-const SOURCE_MODULE: Record<AgendaEntryDto['source'], string> = { event: 'calendar', task: 'tasks', maintenance: 'maintenance', subscription: 'subscription' };
+const SOURCE_LABEL: Record<AgendaEntryDto['source'], string> = { event: '일정', task: '할 일', maintenance: '유지보수', subscription: '결제', vehicle: '자동차', document: '문서' };
+const SOURCE_MODULE: Record<AgendaEntryDto['source'], string> = { event: 'calendar', task: 'tasks', maintenance: 'maintenance', subscription: 'subscription', vehicle: 'vehicle', document: 'documents' };
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 그 달 달력 칸: 첫 주 일요일부터 마지막 주 토요일까지 */

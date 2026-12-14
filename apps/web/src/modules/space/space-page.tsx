@@ -1,7 +1,8 @@
 'use client';
 
-import { ChevronRight, House, Package, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, House, Map as MapIcon, Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { MAX_SPACE_DEPTH, SPACE_KIND_LABEL, SpaceKinds, depthOf, spacePath, subtreeHeight, wouldCreateCycle, type SpaceDto, type SpaceKind } from '@life-os/contracts';
@@ -10,10 +11,13 @@ import { useWorkspaceContext } from '@/components/shell/workspace-context';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
-import { Badge } from '@/components/ui/misc';
+import { Badge, Skeleton } from '@/components/ui/misc';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useItems, useSpaceMutations, useSpaces } from '@/lib/life-queries';
 import { cn } from '@/lib/utils';
+
+/** 배치도 편집기 (Konva, 브라우저 전용) */
+const LayoutEditor = dynamic(() => import('./layout-editor'), { ssr: false, loading: () => <Skeleton className="h-72" /> });
 
 type DialogState = { mode: 'create'; parentId: string | null } | { mode: 'edit'; space: SpaceDto } | null;
 
@@ -136,6 +140,7 @@ function SpaceDetail({
   const childCount = spaces.filter((s) => s.parentId === space.id).length;
   const canAddChild = depthOf(spaces, space.id) < MAX_SPACE_DEPTH;
   const list = items.data?.pages.flatMap((p) => p.items) ?? [];
+  const [showLayout, setShowLayout] = useState(false);
 
   return (
     <section aria-labelledby="space-detail" className="min-w-0">
@@ -171,6 +176,14 @@ function SpaceDetail({
           </Button>
         </div>
       )}
+
+      <div className="mb-2 mt-6 flex items-center gap-2">
+        <h3 className="text-caption text-fg-subtle">배치도</h3>
+        <Button size="sm" variant="ghost" onClick={() => setShowLayout((v) => !v)} aria-expanded={showLayout}>
+          <MapIcon /> {showLayout ? '접기' : '열기'}
+        </Button>
+      </div>
+      {showLayout && <LayoutEditor key={space.id} space={space} spaces={spaces} writable={writable} />}
 
       <h3 className="mb-2 mt-6 text-caption text-fg-subtle">보관 중인 물건</h3>
       {!inventoryOn ? (

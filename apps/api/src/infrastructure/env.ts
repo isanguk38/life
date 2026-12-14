@@ -40,6 +40,17 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.preprocess(emptyToUndefined, z.string().min(40).optional()),
   VAPID_PRIVATE_KEY: z.preprocess(emptyToUndefined, z.string().min(20).optional()),
   /** 푸시 서비스가 문제 시 연락할 주소 (mailto: 또는 https:) */
+  /**
+   * 문서 파일 암호화 키 (Phase 6): base64로 인코딩한 32바이트. 없으면 문서 업로드·다운로드만 503.
+   * 만들기: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))". 잃어버리면 기존 문서를 열 수 없다
+   */
+  FILE_ENCRYPTION_KEY: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'FILE_ENCRYPTION_KEY는 base64로 인코딩한 32바이트여야 합니다')
+      .optional(),
+  ),
   VAPID_SUBJECT: z.string().regex(/^(mailto:|https:\/\/)/).default('mailto:admin@localhost'),
 });
 

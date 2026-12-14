@@ -17,7 +17,7 @@ export class CalendarController {
   /** 구간 일정: 직접 만든 일정(반복 펼침) + 할 일 마감 + 유지보수 예정 + 구독 결제 */
   @Get('agenda')
   agenda(@CurrentMember() m: WorkspaceMemberContext, @Query(zod(agendaQuerySchema)) q: z.output<typeof agendaQuerySchema>): Promise<AgendaEntryDto[]> {
-    return this.calendar.agenda(m.workspaceId, q.from, q.to);
+    return this.calendar.agenda(m.workspaceId, q.from, q.to, m.role);
   }
 
   @Get('events/:id')

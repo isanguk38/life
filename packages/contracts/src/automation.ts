@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TaskPriorities } from './connected';
 import type { DomainEventType } from './events';
+import { DOCUMENT_CATEGORY_LABEL } from './advanced';
 import { FOOD_STORAGE_LABEL, MOVEMENT_REASON_LABEL } from './life';
 import type { ModuleKey } from './modules';
 
@@ -118,6 +119,20 @@ export const AUTOMATION_TRIGGER_EVENTS = {
     link: '/m/tasks',
     fields: [str('title', '할 일')],
     sample: { taskId: '00000000-0000-4000-8000-000000000007', title: '분리수거', nextTaskId: null },
+  },
+  'vehicle.due': {
+    label: '자동차 검사·보험 만료가 다가오면 (매일 아침)',
+    module: 'vehicle',
+    link: '/m/vehicle',
+    fields: [str('name', '자동차'), en('kind', '종류', { inspection: '정기 검사', insurance: '보험' }), n('daysLeft', '남은 날 (지나면 음수)'), str('dueOn', '만료일')],
+    sample: { vehicleId: '00000000-0000-4000-8000-000000000008', name: '우리 차', kind: 'inspection', dueOn: '2026-12-18', daysLeft: 7 },
+  },
+  'document.expiring': {
+    label: '문서 유효기간이 다가오면 (매일 아침)',
+    module: 'documents',
+    link: '/m/documents',
+    fields: [str('title', '문서 이름'), en('category', '종류', DOCUMENT_CATEGORY_LABEL), n('daysLeft', '남은 날 (지나면 음수)'), str('expiresOn', '만료일')],
+    sample: { documentId: '00000000-0000-4000-8000-000000000009', title: '냉장고 보증서', category: 'WARRANTY', expiresOn: '2027-01-10', daysLeft: 30 },
   },
 } satisfies Partial<Record<DomainEventType, TriggerEventMeta>>;
 
@@ -690,6 +705,26 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       trigger: { type: 'schedule', schedule: { frequency: 'weekly', weekday: 6, time: '09:00' } },
       condition: null,
       actions: [{ type: 'tasks.create_task', params: { title: '주간 청소', dueInDays: 0, priority: 'NORMAL', assignee: 'none' } }],
+    },
+  },
+  {
+    key: 'document-expiring',
+    name: '문서 만료 30일 전 알림',
+    description: '보증서·보험·계약서 유효기간이 30일 남으면 알려 줍니다',
+    definition: {
+      trigger: { type: 'event', event: 'document.expiring' },
+      condition: { field: 'daysLeft', op: 'eq', value: 30 },
+      actions: [{ type: 'notification.create', params: { recipients: 'all', title: '{{title}} 유효기간이 30일 남았어요', body: '{{expiresOn}}까지 · {{category}}' } }],
+    },
+  },
+  {
+    key: 'vehicle-due',
+    name: '자동차 검사·보험 7일 전 알림',
+    description: '정기 검사나 보험 만료 7일 전에 알려 줍니다',
+    definition: {
+      trigger: { type: 'event', event: 'vehicle.due' },
+      condition: { field: 'daysLeft', op: 'eq', value: 7 },
+      actions: [{ type: 'notification.create', params: { recipients: 'all', title: '{{name}} {{kind}} 만료 7일 전', body: '{{dueOn}}까지' } }],
     },
   },
 ];

@@ -47,9 +47,15 @@ interface ModuleManifest {
 | automation | 자동화 | – | available (P4) |
 | family | 가족 | tasks | available (P5) |
 | qr | Life QR | inventory | available (P5) |
-| health | 건강 | – | planned (P6) |
-| vehicle | 자동차 | maintenance | planned (P6) |
-| documents | 문서 | – | planned (P6) |
+| health | 건강 | – | available (P6) |
+| vehicle | 자동차 | maintenance | available (P6) |
+| documents | 문서 | – | available (P6) |
+| custom | 나만의 모듈 | – | available (P6) |
+
+Phase 6 이후 `planned` 상태 모듈은 없다. 각 모듈의 남은 기능은 `plannedFeatures`로 표시한다 (Phase 6 설계: [ADVANCED_MODULES.md](ADVANCED_MODULES.md)).
+
+**나만의 모듈(`custom`)** 은 레지스트리의 한 모듈이고, 그 안에서 사용자가 여러 "모듈"(칸 정의 + 기록)을 만든다.
+사용자가 만든 모듈은 레지스트리 키·메뉴·위젯·이벤트를 갖지 않는다 (공개 범위·자동화 연결은 예정).
 
 `planned` 모듈도 활성화할 수 있다. 활성화하면 메뉴에 "예정" 배지로 나타나고,
 모듈 페이지는 해당 Phase에 구현될 기능 목록을 안내한다. 실제 데이터 기능은 없다.

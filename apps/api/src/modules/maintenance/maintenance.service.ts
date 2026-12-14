@@ -119,37 +119,40 @@ export class MaintenanceService implements OnModuleInit {
   }
 
   async create(member: WorkspaceMemberContext, input: z.output<typeof createMaintenanceRuleSchema>): Promise<MaintenanceRuleDto> {
-    const today = await this.today(member.workspaceId);
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        if (input.assigneeId) await assertWorkspaceMember(tx, member.workspaceId, input.assigneeId);
-        const created = await tx.maintenanceRule.create({
-          data: {
-            workspaceId: member.workspaceId,
-            name: input.name,
-            notes: input.notes ?? null,
-            intervalUnit: input.intervalUnit,
-            intervalCount: input.intervalCount,
-            basis: input.basis,
-            nextDueOn: toDbDate(input.nextDueOn ?? addInterval(today, input.intervalUnit, input.intervalCount)),
-            assigneeId: input.assigneeId ?? null,
-            createdById: member.userId,
-          },
-        });
-        await this.audit.record(tx, {
-          action: AuditActions.MAINTENANCE_RULE_CREATED,
-          workspaceId: member.workspaceId,
-          actorId: member.userId,
-          entityType: 'maintenance_rule',
-          entityId: created.id,
-          metadata: { name: created.name },
-        });
-        return (await this.toDtos(tx, member.workspaceId, [created], today))[0]!;
-      });
+      return await this.prisma.$transaction((tx) => this.createInTx(tx, member, input));
     } catch (e) {
       if (isUniqueViolation(e)) throw new AppError('DUPLICATE_NAME', 409, '같은 이름의 유지보수 항목이 있습니다');
       throw e;
     }
+  }
+
+  /** 다른 모듈용 (자동차 소모품 교체 주기): 호출한 쪽 트랜잭션 안에서 만든다. 이름 중복은 unique 위반 그대로 던진다 */
+  async createInTx(tx: Tx, member: WorkspaceMemberContext, input: z.output<typeof createMaintenanceRuleSchema>): Promise<MaintenanceRuleDto> {
+    const today = await this.today(member.workspaceId);
+    if (input.assigneeId) await assertWorkspaceMember(tx, member.workspaceId, input.assigneeId);
+    const created = await tx.maintenanceRule.create({
+      data: {
+        workspaceId: member.workspaceId,
+        name: input.name,
+        notes: input.notes ?? null,
+        intervalUnit: input.intervalUnit,
+        intervalCount: input.intervalCount,
+        basis: input.basis,
+        nextDueOn: toDbDate(input.nextDueOn ?? addInterval(today, input.intervalUnit, input.intervalCount)),
+        assigneeId: input.assigneeId ?? null,
+        createdById: member.userId,
+      },
+    });
+    await this.audit.record(tx, {
+      action: AuditActions.MAINTENANCE_RULE_CREATED,
+      workspaceId: member.workspaceId,
+      actorId: member.userId,
+      entityType: 'maintenance_rule',
+      entityId: created.id,
+      metadata: { name: created.name },
+    });
+    return (await this.toDtos(tx, member.workspaceId, [created], today))[0]!;
   }
 
   async update(member: WorkspaceMemberContext, id: string, input: z.output<typeof updateMaintenanceRuleSchema>): Promise<MaintenanceRuleDto> {

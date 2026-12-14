@@ -43,7 +43,7 @@ payload 타입은 `DomainEventPayloads`(contracts)에 이벤트 종류별로 고
 
 | type | 발행 | payload | Consumer |
 | --- | --- | --- | --- |
-| transaction.created / transaction.updated | finance (직접 입력·결제 알림·장보기·유지보수 비용) | transactionId, kind, amount, merchant, occurredOn, sourceType, category(이름), categorySource | `subscription.payment-matcher` |
+| transaction.created / transaction.updated | finance (직접 입력·결제 알림·장보기·유지보수 비용·자동차 비용) | transactionId, kind, amount, merchant, occurredOn, sourceType, category(이름), categorySource | `subscription.payment-matcher` |
 | transaction.deleted | finance | transactionId | `subscription.payment-matcher`, `graph.cleanup` |
 | item.deleted / space.deleted | inventory / space | itemId / spaceId | `graph.cleanup` |
 | task.created / task.completed / task.deleted | tasks | taskId, title, (nextTaskId) | `graph.cleanup`(deleted), `automation.trigger`(created·completed) |
@@ -54,6 +54,9 @@ payload 타입은 `DomainEventPayloads`(contracts)에 이벤트 종류별로 고
 | subscription.payment_due | subscription 일일 작업 (7일 안) | subscriptionId, name, amount, daysLeft, dueOn | `automation.trigger` |
 | maintenance.due | maintenance 일일 작업 (30일 지남 ~ 7일 안) | ruleId, name, daysLeft, dueOn | `automation.trigger` |
 | maintenance_rule.deleted / subscription.deleted | maintenance / subscription | ruleId / subscriptionId | `graph.cleanup` |
+| vehicle.due | vehicle 일일 작업 (검사·보험 만료 30일 안 ~ 7일 지남) | vehicleId, name, kind(inspection·insurance), dueOn, daysLeft | `automation.trigger` |
+| document.expiring | documents 일일 작업 (만료 30일 안 ~ 7일 지남) | documentId, title, category, expiresOn, daysLeft | `automation.trigger` |
+| vehicle.deleted / document.deleted | vehicle / documents | vehicleId / documentId | `graph.cleanup` |
 | notification.created | notifications (앱 안 알림을 1건 이상 만든 트랜잭션) | dedupeKey, userIds | `push.deliver` |
 
 **Consumer**
@@ -65,7 +68,9 @@ payload 타입은 `DomainEventPayloads`(contracts)에 이벤트 종류별로 고
 
 일일 작업 이벤트는 Workspace 시간대 아침 7시 이후 첫 tick에 공간마다 하루 한 번 낸다 (`scheduler_runs`). 자동화가 만든 변경의 이벤트는 actor가 automation이고 causation·correlation을 이어 받는다.
 
-**예정**: budget.exceeded, document.expiring, workspace.module_enabled/disabled (해당 기능과 함께).
+**예정**: budget.exceeded, workspace.module_enabled/disabled (해당 기능과 함께).
+
+건강 기록은 개인 정보라 이벤트를 내지 않는다. 나만의 모듈·배치도도 Phase 6에서는 이벤트를 내지 않는다 (자동화 트리거는 예정).
 
 ## 4. 모듈 간 동기 연동과의 관계
 

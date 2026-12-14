@@ -14,6 +14,10 @@ import { SubscriptionPage } from './subscription/subscription-page';
 import { TasksPage } from './tasks/tasks-page';
 import { FamilyPage } from './family/family-page';
 import { QrPage } from './qr/qr-page';
+import { HealthPage } from './health/health-page';
+import { VehiclePage } from './vehicle/vehicle-page';
+import { DocumentsPage } from './documents/documents-page';
+import { CustomPage } from './custom/custom-page';
 
 /** 구현된(available) 모듈의 실제 화면. 새 모듈은 docs/MODULE_SYSTEM.md §5 절차에 따라 여기에 추가한다 */
 export const MODULE_PAGES: Partial<Record<ModuleKey, ComponentType>> = {
@@ -29,4 +33,8 @@ export const MODULE_PAGES: Partial<Record<ModuleKey, ComponentType>> = {
   automation: AutomationPage,
   family: FamilyPage,
   qr: QrPage,
+  health: HealthPage,
+  vehicle: VehiclePage,
+  documents: DocumentsPage,
+  custom: CustomPage,
 };

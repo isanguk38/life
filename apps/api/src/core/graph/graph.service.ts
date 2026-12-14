@@ -26,6 +26,8 @@ import { MaintenanceService } from '../../modules/maintenance/maintenance.servic
 import { SpaceService } from '../../modules/space/space.service';
 import { SubscriptionService } from '../../modules/subscription/subscription.service';
 import { TasksService } from '../../modules/tasks/tasks.service';
+import { DocumentsService } from '../../modules/documents/documents.service';
+import { VehicleService } from '../../modules/vehicle/vehicle.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxProcessor } from '../events/outbox.processor';
 import { ModuleRegistryService } from '../module-registry/module-registry.service';
@@ -62,6 +64,8 @@ export class GraphService implements OnModuleInit {
     calendar: CalendarService,
     maintenance: MaintenanceService,
     subscription: SubscriptionService,
+    vehicle: VehicleService,
+    documents: DocumentsService,
   ) {
     this.resolvers = {
       transaction: finance,
@@ -71,6 +75,8 @@ export class GraphService implements OnModuleInit {
       calendar_event: calendar,
       maintenance_rule: maintenance,
       subscription,
+      vehicle,
+      document: documents,
     };
   }
 
