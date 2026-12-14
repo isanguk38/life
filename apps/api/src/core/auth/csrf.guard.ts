@@ -4,7 +4,7 @@ import { AppError } from '../../common/app-error';
 import { COOKIE_CSRF } from '../../common/cookies';
 import { safeEqual } from '../../common/crypto';
 import { AppRequest, IS_DEVICE_ROUTE } from '../../common/request-context';
-import { env } from '../../infrastructure/env';
+import { env, parseOrigins } from '../../infrastructure/env';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -24,7 +24,7 @@ export class CsrfGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(IS_DEVICE_ROUTE, [context.getHandler(), context.getClass()])) return true;
 
     const origin = req.headers.origin;
-    if (origin && origin !== env().WEB_ORIGIN) {
+    if (origin && !parseOrigins(env().WEB_ORIGIN).includes(origin)) {
       throw new AppError('CSRF_INVALID', 403, '허용되지 않은 출처의 요청입니다');
     }
 

@@ -10,7 +10,7 @@
 | 4.5 AI 자동 분류 | 결제 알림에서 결제한 곳 추출 + 카테고리 자동 분류(공간 기억 → 브랜드·업종 사전 → 로컬 분류 모델, 확신도 높을 때만 자동 확인), 직접 만든 학습·평가 데이터, 분류 결과를 자동화 조건으로 사용. 자동화 실행 자체에는 AI를 쓰지 않음. 문서: [AI_CATEGORIZATION.md](AI_CATEGORIZATION.md) | **완료 (2026-12-11)** |
 | 5 Shared Life | Web Push(push_subscriptions), 가족 현황, 소유권 이전, 모듈 공개 범위, 실시간 동기화(SSE), Life QR, PWA 설치·카메라 스캔. 문서: [SHARED_LIFE.md](SHARED_LIFE.md) | **완료 (2026-12-11)** |
 | 6 Advanced Modules | Health(기본 비공개), Vehicle(연비·유지비 → 재정·교체 주기 → 유지보수), Documents(AES-256-GCM 암호화·버전·다운로드 감사), 2D 공간 배치도(Konva), 나만의 모듈, 템플릿 공유. 문서: [ADVANCED_MODULES.md](ADVANCED_MODULES.md) | **완료 (2026-12-14)** |
-| 7 Production Readiness | 보안 점검(의존성·CSP), 2단계 인증, 백업·복원·키 교체, 내보내기, 상태 확인·지표, CI. 문서: [OPERATIONS.md](OPERATIONS.md). **남음: 서버 배포 구성(어디에 띄울지 결정 후), 그 환경에서 k6 부하 테스트, 이메일 인증·비밀번호 재설정 메일** | **진행 중** (1차 2026-12-14) |
+| 7 Production Readiness | 보안 점검(의존성·CSP), 2단계 인증, 백업·복원·키 교체, 내보내기, 상태 확인·지표, CI. 문서: [OPERATIONS.md](OPERATIONS.md). 배포: 집 PC Docker + Tailscale Funnel (OPERATIONS.md §8). **남음: k6 부하 테스트(별도 장비 필요), 이메일 인증·비밀번호 재설정 메일** | **진행 중** (1차 2026-12-14) |
 
 ## Phase 1 상세 계획
 

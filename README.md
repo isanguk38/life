@@ -56,3 +56,4 @@ docker compose --profile app up -d --build   # http://localhost:8080 (Nginx → 
 ```
 
 Docker 스택은 Compose의 postgres(개발 DB)를 그대로 사용한다. `pnpm dev`와 동시에 띄울 필요는 없다.
+밖에서 접속(휴대폰·가족)은 Tailscale Funnel로 공개 HTTPS 주소를 붙인다: [docs/OPERATIONS.md](docs/OPERATIONS.md) §8.

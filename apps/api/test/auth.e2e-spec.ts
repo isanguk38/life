@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { env } from '../src/infrastructure/env';
 import { PrismaService } from '../src/infrastructure/prisma.service';
 import { REFRESH_RACE_GRACE_MS } from '../src/core/auth/session.service';
 import { API, Client, cookieValue, createApp, PASSWORD, resetDb, signedUp, uniqueEmail } from './helpers';
@@ -69,6 +70,25 @@ describe('Auth (e2e, real DB)', () => {
       .send({ email: 'a@b.test', password: 'x' })
       .expect(403);
     expect(res.body.error.code).toBe('CSRF_INVALID');
+  });
+
+  it('WEB_ORIGIN에 쉼표로 여러 주소를 두면 그 주소들만 허용 (공개 HTTPS + localhost)', async () => {
+    const e = env() as { WEB_ORIGIN: string };
+    const original = e.WEB_ORIGIN;
+    e.WEB_ORIGIN = 'https://home.tail1234.ts.net, http://localhost:8080';
+    try {
+      const c = await new Client(app).init();
+      const send = (origin: string) =>
+        c.agent.post(`${API}/auth/login`).set('X-CSRF-Token', c.csrf).set('Origin', origin).send({ email: 'nobody@b.test', password: 'x' });
+      // 허용된 주소는 CSRF를 통과해 로그인 검증까지 간다 (입력 오류·인증 실패는 403이 아님)
+      expect((await send('https://home.tail1234.ts.net')).status).not.toBe(403);
+      expect((await send('http://localhost:8080')).status).not.toBe(403);
+      const evil = await send('https://home.tail1234.ts.net.evil.example');
+      expect(evil.status).toBe(403);
+      expect(evil.body.error.code).toBe('CSRF_INVALID');
+    } finally {
+      e.WEB_ORIGIN = original;
+    }
   });
 
   it('login returns identical error for unknown email and wrong password', async () => {

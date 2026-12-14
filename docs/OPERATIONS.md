@@ -82,9 +82,28 @@
 - 비용: 공개 저장소는 무료, 비공개 저장소는 GitHub Free 월 2,000분 안에서 무료이고 기본 지출 한도 $0이라 넘으면 멈출 뿐 청구되지 않는다.
 - GitHub에서 아직 한 번도 실행해 보지 않았다 (푸시하면 처음 실행된다). 같은 명령을 로컬에서 돌려 통과를 확인했다.
 
-## 8. 남은 일 (예정)
+## 8. 집 PC 배포 (Docker + Tailscale Funnel)
 
-- 서버 배포 구성 (어디에 띄울지 결정 후), 그 환경에서 k6 부하 테스트.
+비용 0원 구성: 이 PC의 Docker 스택(`http://localhost:8080`)을 Tailscale Funnel이 공개 HTTPS 주소 `https://<PC이름>.<tailnet>.ts.net`으로 내보낸다. 도메인·공유기 포트 개방 불필요.
+
+1. Tailscale 설치·로그인 (계정은 본인이 만든다): `winget install --id Tailscale.Tailscale` → 트레이 아이콘에서 로그인.
+2. `.env`에 `PUBLIC_ORIGIN=https://<PC이름>.<tailnet>.ts.net,http://localhost:8080` → `docker compose --profile app up -d` (api·worker 재생성).
+   - CSRF 검사는 이 목록의 주소만 허용한다 (`WEB_ORIGIN` 쉼표 목록, `parseOrigins`).
+3. `tailscale funnel --bg 8080` — 처음이면 관리 콘솔에서 HTTPS 인증서·Funnel을 켜는 링크가 나온다.
+4. 확인: 휴대폰 LTE(와이파이 끔)에서 공개 주소 접속 → 로그인 → 홈 화면에 추가(PWA)·푸시 알림.
+
+- 확인 (2026-12-14): 공개 경로(Tailscale Funnel 중계 서버 경유)로 HTTPS 인증서 정상, `/health/ready` ok, 로그인 → Secure 쿠키 → `/me` 200, 다른 출처 403. Funnel이 실제 접속자 IP를 `X-Forwarded-For`로 넘기고 API는 `TRUST_PROXY=uniquelocal`로 Docker 내부 주소만 건너뛰어 접속자별 빈도 제한이 동작한다.
+- 이 PC에서 공개 주소를 열면 Tailscale 내부 경로로 간다 (MagicDNS). 바깥 경로 확인은 휴대폰 LTE로 한다.
+- Funnel 끄기: `tailscale funnel --https=443 off`. 상태: `tailscale funnel status`. Funnel 설정은 Tailscale이 기억해서 PC를 다시 켜도 유지된다.
+- **초대 링크·Life QR은 만든 화면의 주소를 그대로 쓴다** (`window.location.origin`). 가족에게 줄 링크·QR은 공개 주소로 접속해서 만든다.
+- `http://192.168.x.x:8080`(집 안 IP)로는 로그인이 안 된다: 운영 모드 쿠키는 Secure라서 HTTPS나 localhost에서만 저장된다. 집 안에서도 공개 주소를 쓴다.
+- 컨테이너는 `restart: unless-stopped`라 Docker Desktop이 켜지면 같이 켜진다. Docker Desktop 설정의 "로그인 시 시작"과 Windows 절전 끄기가 필요하다 (PC가 잠들면 서비스도 멈춘다).
+- 매일 백업: `infrastructure/scripts/backup.ps1`을 작업 스케줄러 `LifeOS Backup`(매일 03:30, 놓치면 다음 켤 때)으로 실행. 결과는 `backups/backup.log`, 최신 14개 보관. 백업 파일은 가끔 다른 디스크·클라우드 드라이브로 복사한다 (PC 디스크 고장 대비).
+- 코드를 바꾼 뒤: `git pull` → `docker compose --profile app up -d --build` → `pnpm --filter @life-os/api build` (백업 도구용).
+
+## 9. 남은 일 (예정)
+
+- 배포는 집 PC + Tailscale Funnel로 결정 (§8). 그 환경에서 k6 부하 테스트는 하지 않는다 (같은 PC).
 - 이메일 인증·비밀번호 재설정 메일 (메일 발송 서비스 선택 필요).
 - 지표 수집·경보 서버, 백업 자동 실행·외부 보관, 내보낸 파일 가져오기.
 - 백업·복원 스트리밍(대용량), 2단계 인증 비밀 키 암호화 보관.

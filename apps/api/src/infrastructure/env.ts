@@ -1,5 +1,25 @@
 import { z } from 'zod';
 
+/**
+ * 쉼표로 구분한 Origin 목록을 정규화한다 (끝 슬래시·경로 제거). 잘못된 항목이 하나라도 있으면 빈 배열.
+ * 순수 함수: env 검증과 CSRF 검사가 같이 쓴다.
+ */
+export function parseOrigins(value: string): string[] {
+  const items = value.split(',').map((v) => v.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const item of items) {
+    let url: URL;
+    try {
+      url = new URL(item);
+    } catch {
+      return [];
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return [];
+    out.push(url.origin);
+  }
+  return out;
+}
+
 /** .env에 `KEY=`처럼 비워 둔 값은 설정하지 않은 것으로 본다 */
 const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
 
@@ -9,7 +29,11 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().default(4000),
   DATABASE_URL: z.string().url(),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET은 32자 이상이어야 합니다'),
-  WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  /** 허용할 웹 Origin. 여러 개면 쉼표로 구분 (예: 공개 HTTPS 주소 + http://localhost:8080) */
+  WEB_ORIGIN: z
+    .string()
+    .default('http://localhost:3000')
+    .refine((v) => parseOrigins(v).length > 0, 'WEB_ORIGIN에 올바른 주소(https://… 또는 http://…)가 필요합니다'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /** 인증 라우트 분당 허용 횟수 (IP 기준) */
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
