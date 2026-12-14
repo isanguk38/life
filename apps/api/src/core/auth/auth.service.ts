@@ -4,6 +4,7 @@ import { AppError } from '../../common/app-error';
 import { isUniqueViolation, PrismaService } from '../../infrastructure/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { WorkspacesService } from '../workspace/workspaces.service';
+import { MfaService } from './mfa.service';
 import { PasswordService } from './password.service';
 import { IssuedTokens, SessionService } from './session.service';
 
@@ -15,6 +16,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly workspaces: WorkspacesService,
     private readonly audit: AuditService,
+    private readonly mfa: MfaService,
   ) {}
 
   /** 가입: 사용자 + 개인 공간 + 세션을 하나의 트랜잭션으로 생성한다. */
@@ -42,8 +44,11 @@ export class AuthService {
     }
   }
 
-  /** 로그인: 계정 유무와 관계없이 같은 오류·비슷한 처리 시간 */
-  async login(input: LoginInput, userAgent?: string): Promise<IssuedTokens> {
+  /**
+   * 로그인: 계정 유무와 관계없이 같은 오류·비슷한 처리 시간.
+   * 2단계 인증을 켠 계정은 세션 대신 확인 토큰을 돌려준다 (Phase 7, MfaService.completeLogin).
+   */
+  async login(input: LoginInput, userAgent?: string): Promise<IssuedTokens | { challengeToken: string }> {
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
     const ok = await this.passwords.verify(user?.passwordHash ?? null, input.password);
     if (!user || !ok) {
@@ -52,6 +57,7 @@ export class AuthService {
       }
       throw new AppError('INVALID_CREDENTIALS', 401, '이메일 또는 비밀번호가 올바르지 않습니다');
     }
+    if (user.totpEnabledAt) return { challengeToken: await this.mfa.createChallenge(user.id) };
     return this.prisma.$transaction(async (tx) => {
       await this.audit.record(tx, { action: AuditActions.AUTH_LOGIN, actorId: user.id, entityType: 'user', entityId: user.id });
       return this.sessions.start(tx, user.id, userAgent);

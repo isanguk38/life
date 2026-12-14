@@ -41,6 +41,13 @@ export class ShoppingService {
     private readonly finance: FinanceService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      shopping_items: await db.shoppingItem.findMany({ where: { workspaceId } }),
+    };
+  }
+
   private async toDtos(workspaceId: string, rows: ShoppingItem[]): Promise<ShoppingItemDto[]> {
     const itemIds = [...new Set(rows.map((r) => r.itemId).filter((id): id is string => Boolean(id)))];
     const buyerIds = [...new Set(rows.map((r) => r.purchasedById).filter((id): id is string => Boolean(id)))];

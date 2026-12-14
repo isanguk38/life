@@ -20,7 +20,7 @@ import { assertWorkspaceMember, memberNames } from '../../common/members';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { fromDbDate, toDbDate } from '../../common/values';
 import { WorkspacesService } from '../../core/workspace/workspaces.service';
-import { PrismaService } from '../../infrastructure/prisma.service';
+import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 
 /**
  * 건강 기록 (health_records 소유).
@@ -33,6 +33,13 @@ export class HealthLogService {
     private readonly prisma: PrismaService,
     private readonly workspaces: WorkspacesService,
   ) {}
+
+  /** 공간 데이터 내보내기 (Phase 7, ExportService): 건강 기록은 요청한 사람 본인 것만 */
+  async exportData(db: Tx, workspaceId: string, userId: string): Promise<Record<string, unknown[]>> {
+    return {
+      health_records: await db.healthRecord.findMany({ where: { workspaceId, userId } }),
+    };
+  }
 
   /** 볼 수 있는 기록 조건: 내 것 전부, 남의 것은 공유한 것만 */
   private async visibleWhere(member: WorkspaceMemberContext, userId: string | undefined): Promise<{ where: Prisma.HealthRecordWhereInput; sharedOnly: boolean; targetId: string }> {

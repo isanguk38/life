@@ -7,6 +7,12 @@ export const AuditActions = {
   AUTH_REFRESH_REUSE: 'auth.refresh_reuse_detected',
   AUTH_PASSWORD_CHANGED: 'auth.password_changed',
   AUTH_SESSION_REVOKED: 'auth.session_revoked',
+  // Phase 7
+  AUTH_MFA_ENABLED: 'auth.mfa_enabled',
+  AUTH_MFA_DISABLED: 'auth.mfa_disabled',
+  AUTH_MFA_FAILED: 'auth.mfa_failed',
+  AUTH_MFA_RECOVERY_USED: 'auth.mfa_recovery_used',
+  AUTH_MFA_RECOVERY_REGENERATED: 'auth.mfa_recovery_regenerated',
   WORKSPACE_CREATED: 'workspace.created',
   WORKSPACE_UPDATED: 'workspace.updated',
   MEMBER_ROLE_CHANGED: 'member.role_changed',
@@ -60,6 +66,8 @@ export const AuditActions = {
   LINK_CREATED: 'graph.link_created',
   // Phase 5
   OWNERSHIP_TRANSFERRED: 'workspace.ownership_transferred',
+  // Phase 7
+  WORKSPACE_EXPORTED: 'workspace.exported',
   MODULE_VISIBILITY_CHANGED: 'module.visibility_changed',
   QR_CREATED: 'qr.created',
   QR_REVOKED: 'qr.revoked',
@@ -107,6 +115,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'module.disabled': '모듈을 껐습니다',
   'module.visibility_changed': '모듈 공개 범위를 바꿨습니다',
   'workspace.ownership_transferred': '소유권을 넘겼습니다',
+  'workspace.exported': '공간 데이터를 내보냈습니다',
   'qr.created': 'QR을 만들었습니다',
   'qr.revoked': 'QR을 폐기했습니다',
   'vehicle.created': '자동차를 등록했습니다',

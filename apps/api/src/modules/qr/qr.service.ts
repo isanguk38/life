@@ -16,7 +16,7 @@ import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { AuditService } from '../../core/audit/audit.service';
 import { ModuleRegistryService } from '../../core/module-registry/module-registry.service';
-import { PrismaService } from '../../infrastructure/prisma.service';
+import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { SpaceService } from '../space/space.service';
 
@@ -39,6 +39,13 @@ export class QrService {
     private readonly inventory: InventoryService,
     private readonly space: SpaceService,
   ) {}
+
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      qr_codes: await db.qrCode.findMany({ where: { workspaceId } }),
+    };
+  }
 
   private summaries(workspaceId: string, type: QrTargetType, ids: string[]): Promise<Summaries> {
     return type === 'item' ? this.inventory.summaries(workspaceId, ids) : this.space.summaries(workspaceId, ids);

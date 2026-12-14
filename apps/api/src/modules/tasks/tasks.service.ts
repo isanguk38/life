@@ -50,6 +50,13 @@ export class TasksService {
     private readonly workspaces: WorkspacesService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      tasks: await db.task.findMany({ where: { workspaceId } }),
+    };
+  }
+
   private async toDtos(db: Tx | PrismaService, workspaceId: string, rows: Task[]): Promise<TaskDto[]> {
     const names = await memberNames(db, workspaceId, rows.flatMap((t) => [t.assigneeId, t.completedById]));
     return rows.map((t) => ({

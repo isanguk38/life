@@ -47,6 +47,14 @@ export class MaintenanceService implements OnModuleInit {
     private readonly scheduler: SchedulerService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      maintenance_rules: await db.maintenanceRule.findMany({ where: { workspaceId } }),
+      maintenance_histories: await db.maintenanceHistory.findMany({ where: { workspaceId } }),
+    };
+  }
+
   onModuleInit(): void {
     // 매일 아침: 예정일이 7일 이내(지난 지 30일까지)인 항목마다 maintenance.due → 자동화 트리거
     this.scheduler.registerDaily({

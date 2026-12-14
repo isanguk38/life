@@ -17,7 +17,7 @@ import { fromDbDate, toDbDate } from '../../common/values';
 import { AuditService } from '../../core/audit/audit.service';
 import { EventsService } from '../../core/events/events.service';
 import { ModuleRegistryService } from '../../core/module-registry/module-registry.service';
-import { PrismaService } from '../../infrastructure/prisma.service';
+import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { DocumentsService } from '../documents/documents.service';
@@ -54,6 +54,13 @@ export class CalendarService {
     private readonly vehicles: VehicleService,
     private readonly documents: DocumentsService,
   ) {}
+
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      calendar_events: await db.calendarEvent.findMany({ where: { workspaceId } }),
+    };
+  }
 
   /** role: 요청한 멤버 역할. 그 멤버가 볼 수 있는 모듈(공개 범위)의 날짜만 모은다 */
   async agenda(workspaceId: string, from: string, to: string, role: WorkspaceRole = 'OWNER'): Promise<AgendaEntryDto[]> {

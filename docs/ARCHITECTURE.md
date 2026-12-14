@@ -53,7 +53,9 @@ Life OS는 **Modular Monolith**로 시작한다. 하나의 NestJS 프로세스 �
 | DB | PostgreSQL 16+ (로컬 18 검증), Prisma 6 | Prisma 7+는 드라이버 어댑터 전환 검토 후 |
 | 인증 | Argon2id (`@node-rs/argon2`), JWT access + 회전형 refresh | |
 | 로그 | pino (nestjs-pino), 민감정보 redact | |
-| 테스트 | Jest + Supertest (실 DB), Playwright | k6는 Phase 7 |
+| 테스트 | Jest + Supertest (실 DB), Playwright | k6는 배포 환경이 정해진 뒤 |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) | Phase 7: 타입 검사·단위·취약점·빌드·e2e(PostgreSQL·RustFS 서비스) |
+| 운영 | 상태 확인 `/health/ready`, Prometheus 텍스트 `/metrics`(토큰), 암호화 백업 CLI | Phase 7 ([OPERATIONS.md](OPERATIONS.md)) |
 | 큐 | Redis + BullMQ | Phase 3(Outbox 릴레이)부터 사용 |
 | 배포 | Docker Compose + Nginx | |
 

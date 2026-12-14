@@ -61,6 +61,14 @@ export class SubscriptionService implements OnModuleInit {
     private readonly scheduler: SchedulerService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      subscriptions: await db.subscription.findMany({ where: { workspaceId } }),
+      subscription_payments: await db.subscriptionPayment.findMany({ where: { workspaceId } }),
+    };
+  }
+
   onModuleInit(): void {
     this.outbox.register({
       name: 'subscription.payment-matcher',

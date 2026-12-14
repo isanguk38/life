@@ -75,7 +75,7 @@
 
 | 모듈 | 위치 | 소유 데이터 |
 | --- | --- | --- |
-| auth | `apps/api/src/core/auth` | users, sessions |
+| auth | `apps/api/src/core/auth` | users, sessions, mfa_recovery_codes, login_challenges (2단계 인증 `MfaService`) |
 | workspace | `apps/api/src/core/workspace` | workspaces, workspace_members, workspace_invitations |
 | permissions | `apps/api/src/core/permissions` | (데이터 없음, 권한 규칙) |
 | module-registry | `apps/api/src/core/module-registry` | modules, workspace_modules (활성화·공개 범위 `min_role`) |
@@ -100,6 +100,9 @@
 | family | `apps/api/src/modules/family` | (데이터 없음, 할 일 분담은 `TasksService.loadByAssignee`) |
 | qr | `apps/api/src/modules/qr` | qr_codes, qr_access_logs |
 | scheduler | `apps/api/src/core/scheduler` | scheduler_runs (일일 작업은 각 모듈이 등록) |
+| export | `apps/api/src/core/export` | (데이터 없음, 각 모듈 `exportData`를 한 스냅샷으로 모음) |
+| health(상태) | `apps/api/src/core/health` | (데이터 없음, `/health/ready`·`/metrics`) |
+| ops | `apps/api/src/ops` | 백업 파일 (DB 밖). `ops-cli` backup·verify·restore·rotate-file-key |
 | health | `apps/api/src/modules/health` | health_records (기본 비공개, `HealthLogService`) |
 | vehicle | `apps/api/src/modules/vehicle` | vehicles, vehicle_logs |
 | documents | `apps/api/src/modules/documents` | documents, document_versions (파일 바이트는 files 모듈 `putDocument`·`readDocument`) |

@@ -1,0 +1,92 @@
+# Life OS CI (Phase 7): 타입 검사·단위 테스트·의존성 취약점·웹 빌드 + 실제 PostgreSQL/S3 호환 저장소로 통합(e2e) 테스트.
+# 비밀값은 실행마다 새로 만든다 (저장소 Secrets 불필요). 부하 테스트는 돌리지 않는다.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 타입 검사 · 단위 테스트 · 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 패키지 빌드 (contracts · database · categorizer)
+        run: pnpm build:packages
+      - name: 타입 검사
+        run: pnpm typecheck
+      - name: 단위 테스트
+        run: pnpm test
+      - name: 의존성 취약점 (운영 의존성, high 이상이면 실패)
+        run: pnpm audit --prod --audit-level high
+      - name: API 빌드
+        run: pnpm --filter @life-os/api build
+      - name: 웹 빌드
+        run: pnpm --filter @life-os/web build
+
+  e2e:
+    name: 통합 테스트 (PostgreSQL · S3 호환 저장소)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: lifeos
+          # CI 컨테이너 안에서만 쓰는 값 (외부에 열리지 않고 실행이 끝나면 사라진다)
+          POSTGRES_PASSWORD: lifeos-ci-only
+          POSTGRES_DB: lifeos_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lifeos -d lifeos_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      storage:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: lifeos-ci
+          RUSTFS_SECRET_KEY: lifeos-ci-only-secret
+        ports: ["9000:9000"]
+    env:
+      DATABASE_URL_TEST: postgresql://lifeos:lifeos-ci-only@localhost:5432/lifeos_test?schema=public
+      DATABASE_URL: postgresql://lifeos:lifeos-ci-only@localhost:5432/lifeos_test?schema=public
+      S3_ENDPOINT: http://localhost:9000
+      S3_ACCESS_KEY: lifeos-ci
+      S3_SECRET_KEY: lifeos-ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: 실행마다 새 키 만들기
+        run: |
+          jwt=$(openssl rand -base64 48 | tr -d '\n')
+          file=$(openssl rand -base64 32 | tr -d '\n')
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$file"
+          echo "JWT_ACCESS_SECRET=$jwt" >> "$GITHUB_ENV"
+          echo "FILE_ENCRYPTION_KEY=$file" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:packages
+      - name: 테스트 DB 마이그레이션
+        run: pnpm --filter @life-os/database migrate:test
+      - name: 통합 테스트
+        working-directory: apps/api
+        run: npx jest --config test/jest-e2e.config.js --runInBand

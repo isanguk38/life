@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -65,6 +66,36 @@ export class StorageService implements OnModuleInit {
   async put(key: string, body: Buffer, contentType: string): Promise<void> {
     const client = await this.requireClient();
     await client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));
+  }
+
+  /** 상태 확인용 (Phase 7) */
+  async ping(): Promise<'up' | 'down' | 'not_configured'> {
+    if (!this.client) return 'not_configured';
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      return 'up';
+    } catch {
+      return 'down';
+    }
+  }
+
+  /** 버킷의 모든 객체 키 (백업용, Phase 7) */
+  async listKeys(): Promise<string[]> {
+    const client = await this.requireClient();
+    const keys: string[] = [];
+    let token: string | undefined;
+    do {
+      const page = await client.send(new ListObjectsV2Command({ Bucket: this.bucket, ContinuationToken: token }));
+      for (const o of page.Contents ?? []) if (o.Key) keys.push(o.Key);
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return keys;
+  }
+
+  async getBuffer(key: string): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of await this.get(key)) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    return Buffer.concat(chunks);
   }
 
   async get(key: string): Promise<Readable> {

@@ -8,6 +8,8 @@ import { AuditService } from './core/audit/audit.service';
 import { AuthController } from './core/auth/auth.controller';
 import { AuthGuard } from './core/auth/auth.guard';
 import { AuthService } from './core/auth/auth.service';
+import { MfaController } from './core/auth/mfa.controller';
+import { MfaService } from './core/auth/mfa.service';
 import { CsrfGuard } from './core/auth/csrf.guard';
 import { EventsService } from './core/events/events.service';
 import { OutboxProcessor } from './core/events/outbox.processor';
@@ -17,6 +19,9 @@ import { LinksService } from './core/graph/links.service';
 import { PasswordService } from './core/auth/password.service';
 import { SessionService } from './core/auth/session.service';
 import { HealthController } from './core/health/health.controller';
+import { MetricsService } from './core/health/metrics.service';
+import { ExportController } from './core/export/export.controller';
+import { ExportService } from './core/export/export.service';
 import { NotificationsController } from './core/notifications/notifications.controller';
 import { NotificationsService } from './core/notifications/notifications.service';
 import { SchedulerService } from './core/scheduler/scheduler.service';
@@ -122,6 +127,8 @@ import { LiveService } from './core/live/live.service';
   controllers: [
     HealthController,
     AuthController,
+    MfaController,
+    ExportController,
     UsersController,
     WorkspacesController,
     WorkspaceInvitationsController,
@@ -164,6 +171,9 @@ import { LiveService } from './core/live/live.service';
     PasswordService,
     SessionService,
     AuthService,
+    MfaService,
+    MetricsService,
+    ExportService,
     UsersService,
     WorkspacesService,
     InvitationsService,

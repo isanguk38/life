@@ -15,3 +15,4 @@ test-results/
 
 # Android 수집 앱 빌드 결과 (apps/capture-android는 자체 .gitignore)
 apps/web/public/downloads/
+backups/

@@ -7,7 +7,7 @@ import { memberNames } from '../../common/members';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { AuditService } from '../../core/audit/audit.service';
 import { ModuleRegistryService } from '../../core/module-registry/module-registry.service';
-import { PrismaService } from '../../infrastructure/prisma.service';
+import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { SpaceService } from './space.service';
 
@@ -28,6 +28,13 @@ export class SpaceLayoutService {
     private readonly spaces: SpaceService,
     private readonly inventory: InventoryService,
   ) {}
+
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      space_layouts: await db.spaceLayout.findMany({ where: { workspaceId } }),
+    };
+  }
 
   private async assertSpace(workspaceId: string, spaceId: string): Promise<void> {
     const found = await this.spaces.summaries(workspaceId, [spaceId]);

@@ -8,7 +8,8 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --config jest.config.js",
-    "test:e2e": "pnpm --filter @life-os/database migrate:test && dotenv -e ../../.env -- jest --config test/jest-e2e.config.js --runInBand"
+    "test:e2e": "pnpm --filter @life-os/database migrate:test && dotenv -e ../../.env -- jest --config test/jest-e2e.config.js --runInBand",
+    "ops": "dotenv -e ../../.env -- node dist/ops/ops-cli.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",

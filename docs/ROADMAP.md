@@ -10,7 +10,7 @@
 | 4.5 AI 자동 분류 | 결제 알림에서 결제한 곳 추출 + 카테고리 자동 분류(공간 기억 → 브랜드·업종 사전 → 로컬 분류 모델, 확신도 높을 때만 자동 확인), 직접 만든 학습·평가 데이터, 분류 결과를 자동화 조건으로 사용. 자동화 실행 자체에는 AI를 쓰지 않음. 문서: [AI_CATEGORIZATION.md](AI_CATEGORIZATION.md) | **완료 (2026-12-11)** |
 | 5 Shared Life | Web Push(push_subscriptions), 가족 현황, 소유권 이전, 모듈 공개 범위, 실시간 동기화(SSE), Life QR, PWA 설치·카메라 스캔. 문서: [SHARED_LIFE.md](SHARED_LIFE.md) | **완료 (2026-12-11)** |
 | 6 Advanced Modules | Health(기본 비공개), Vehicle(연비·유지비 → 재정·교체 주기 → 유지보수), Documents(AES-256-GCM 암호화·버전·다운로드 감사), 2D 공간 배치도(Konva), 나만의 모듈, 템플릿 공유. 문서: [ADVANCED_MODULES.md](ADVANCED_MODULES.md) | **완료 (2026-12-14)** |
-| 7 Production Readiness | 보안 점검, k6 부하 테스트, 백업·복원·내보내기, 모니터링, CI/CD, **서버 배포 구성 (어디에 띄울지 포함, 맨 마지막에 결정)** | 예정 |
+| 7 Production Readiness | 보안 점검(의존성·CSP), 2단계 인증, 백업·복원·키 교체, 내보내기, 상태 확인·지표, CI. 문서: [OPERATIONS.md](OPERATIONS.md). **남음: 서버 배포 구성(어디에 띄울지 결정 후), 그 환경에서 k6 부하 테스트, 이메일 인증·비밀번호 재설정 메일** | **진행 중** (1차 2026-12-14) |
 
 ## Phase 1 상세 계획
 
@@ -48,6 +48,25 @@ Phase 2에서 의도적으로 단순화한 것 (Phase 3에서 교체):
 - 모듈 간 연동은 Outbox 이벤트가 아니라 **같은 트랜잭션 안의 공개 서비스 메서드 호출**로 처리한다 (EVENT_SPEC §4).
 - 장보기 목록은 Workspace당 하나(shopping_items). 목록 여러 개는 필요 시 추가.
 - 통화는 Workspace 기본 통화 하나.
+
+## Phase 7 1차 결과 (2026-12-14)
+
+| # | 작업 | 산출물 |
+| --- | --- | --- |
+| 1 | 보안 점검: 의존성 high 2건 패치(overrides), 웹 CSP·COOP, nginx(SSE·업로드 한도·server_tokens), Docker 구성에 빠진 문서·푸시 키 전달 | `package.json`, `next.config.ts`, `nginx/default.conf`, `docker-compose.yml` |
+| 2 | 2단계 인증(TOTP RFC 6238): 확인 토큰 5번·5분, 같은 코드 재사용 방지, 복구 코드 8개(해시), 켜면 다른 기기 로그아웃 | `core/auth/totp.ts`·`mfa.service.ts`, 마이그레이션 `20261214013139_phase7_mfa` |
+| 3 | 백업·복원: 암호화 백업 파일(DB + 저장소 객체 + manifest), verify, 다른 DB로 복원 확인, 덮어쓰기는 --yes | `ops/backup-format.ts`·`ops-cli.ts` |
+| 4 | 문서 키 교체: 이전 키로 읽기 + 다시 암호화 명령(이어서 실행 가능) | `FilesService.reencryptDocuments` |
+| 5 | 상태 확인 `/health/ready`, Prometheus 지표 `/metrics`(토큰), API 컨테이너 healthcheck | `core/health` |
+| 6 | 공간 데이터 내보내기(JSON, ADMIN, 모듈별 exportData, 한 스냅샷) | `core/export` |
+| 7 | CI: 타입 검사·단위·취약점·빌드 + PostgreSQL/RustFS e2e | `.github/workflows/ci.yml` |
+| 8 | 테스트: TOTP·백업 형식·지표 형식 단위 14건, e2e 12건(2단계 인증 동시성·시도 상한, 키 교체, 지표, 내보내기 권한) | `totp.spec.ts`, `backup-format.spec.ts`, `mfa.e2e-spec.ts`, `ops.e2e-spec.ts` |
+
+Phase 7에서 설계와 다르게 한 것:
+- **k6 부하 테스트는 하지 않았다** — 개발 PC에서 돌리면 PC 전체가 느려져서 (사용자 요청). 배포 환경이 정해진 뒤 그 환경에서 한다.
+- 이메일 인증·비밀번호 재설정은 메일 발송 서비스가 필요해 하지 않았다 (무료 선택지 결정 필요).
+- 지표는 prom-client 없이 직접 텍스트 형식을 만든다 (counter·histogram·gauge만 필요해서).
+- 백업 자동 실행은 앱 스케줄러가 아니라 OS 작업 스케줄러로 (pg_dump가 앱 컨테이너에 없어서).
 
 ## Phase 6 결과
 

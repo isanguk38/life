@@ -17,7 +17,7 @@ export interface IssuedTokens {
 /** 회전 직후 같은 토큰이 다시 오면 다중 탭 경합으로 본다 (재사용 공격으로 보지 않음) */
 export const REFRESH_RACE_GRACE_MS = 10_000;
 
-export type RevokeReason = 'ROTATED' | 'LOGOUT' | 'REVOKED_BY_USER' | 'REUSE_DETECTED' | 'PASSWORD_CHANGED';
+export type RevokeReason = 'ROTATED' | 'LOGOUT' | 'REVOKED_BY_USER' | 'REUSE_DETECTED' | 'PASSWORD_CHANGED' | 'MFA_CHANGED';
 
 @Injectable()
 export class SessionService {

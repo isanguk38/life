@@ -32,7 +32,8 @@
 | --- | --- | --- | --- |
 | GET | `/auth/csrf` | 공개 | CSRF 쿠키 발급, `{ csrfToken }` |
 | POST | `/auth/signup` | 공개 | `{ email, password, displayName, timezone? }` → 개인 공간 생성, 로그인 쿠키 설정 |
-| POST | `/auth/login` | 공개 | `{ email, password }` |
+| POST | `/auth/login` | 공개 | `{ email, password }` → `{ ok: true }` (쿠키) 또는 2단계 인증 계정이면 `{ mfaRequired: true, challengeToken }` (쿠키 없음) |
+| POST | `/auth/login/mfa` | 공개 | `{ challengeToken, code }` 인증 앱 6자리 또는 복구 코드. 틀림 401 `MFA_CODE_INVALID`, 만료·5번 초과·이미 씀 401 `MFA_CHALLENGE_INVALID` |
 | POST | `/auth/refresh` | refresh 쿠키 | 토큰 회전 |
 | POST | `/auth/logout` | 로그인 | 현재 세션 폐기 |
 | GET | `/auth/sessions` | 로그인 | 내 활성 세션 목록 (`current` 표시) |
@@ -288,6 +289,19 @@
 | POST | `/custom/templates/:templateId/install` | ADMIN | `{ name? }` 새 키로 설치. 같은 이름 409, 없거나 중단됨 404 `TEMPLATE_NOT_FOUND` |
 | GET | `/templates?q&mine` (Workspace 밖) | 로그인 | 공개된 템플릿 |
 | DELETE | `/templates/:templateId` (Workspace 밖) | 작성자 | 공개 중단. 작성자가 아니면 404 |
+
+### Phase 7 운영 (OPERATIONS.md)
+
+| Method | Path | 권한 | 설명 |
+| --- | --- | --- | --- |
+| GET | `/me/mfa` | 로그인 | `{ enabled, enabledAt, recoveryCodesLeft }` |
+| POST | `/me/mfa/setup` | 로그인 | `{ password }` → `{ secret, otpauthUrl }`. 이미 켜짐 409 `MFA_ALREADY_ENABLED` |
+| POST | `/me/mfa/enable` | 로그인 | `{ code }` → `{ codes }` 복구 코드(한 번만). 다른 기기 로그아웃. 설정 안 함 409 `MFA_SETUP_MISSING` |
+| POST | `/me/mfa/disable` | 로그인 | `{ password, code }` 꺼짐 409 `MFA_NOT_ENABLED` |
+| POST | `/me/mfa/recovery-codes` | 로그인 | `{ password, code }` → 새 복구 코드 (이전 것 무효) |
+| GET | `/workspaces/:id/export` | ADMIN | 공간 데이터 JSON 내려받기 (attachment, no-store), 1분 5번 |
+| GET | `/health/ready` | 공개 | `ReadinessDto` DB 안 되면 503 |
+| GET | `/metrics` | Bearer `METRICS_TOKEN` | Prometheus 텍스트. 토큰 설정 안 하면 404 |
 
 ### Health
 

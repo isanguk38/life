@@ -46,6 +46,14 @@ export class CustomService {
     private readonly audit: AuditService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      custom_modules: await db.customModule.findMany({ where: { workspaceId } }),
+      custom_records: await db.customRecord.findMany({ where: { workspaceId } }),
+    };
+  }
+
   /* ───────── 모듈 정의 ───────── */
 
   private async moduleDtos(db: Tx | PrismaService, rows: CustomModule[]): Promise<CustomModuleDto[]> {

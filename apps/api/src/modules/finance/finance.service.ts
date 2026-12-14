@@ -105,6 +105,17 @@ export class FinanceService {
     private readonly events: EventsService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      financial_accounts: await db.financeAccount.findMany({ where: { workspaceId } }),
+      transaction_categories: await db.transactionCategory.findMany({ where: { workspaceId } }),
+      transactions: await db.transaction.findMany({ where: { workspaceId } }),
+      budgets: await db.budget.findMany({ where: { workspaceId } }),
+      merchant_categories: await db.merchantCategory.findMany({ where: { workspaceId } }),
+    };
+  }
+
   /** 거래 변경 이벤트 (Outbox, 같은 트랜잭션). 구독 결제 연결 등 다른 모듈이 반응한다 */
   async emitTransaction(
     tx: Tx,

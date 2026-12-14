@@ -7,7 +7,7 @@
 | 단위 | Jest | `packages/contracts/src/**/*.spec.ts`, `apps/api/src/**/*.spec.ts` | `pnpm test` |
 | 통합(e2e) | Jest + Supertest + **실제 PostgreSQL** (`lifeos_test` DB) | `apps/api/test/*.e2e-spec.ts` | `pnpm test:e2e` |
 | 브라우저 | Playwright (Chromium, PC 1440×900 / 모바일 390×844) | `apps/web/e2e` | `pnpm test:browser` |
-| 부하 | k6 | Phase 7 | – |
+| 부하 | k6 | Phase 7 (배포 환경에서, 예정) | – |
 
 e2e는 `DATABASE_URL_TEST`의 DB에 마이그레이션을 적용한 뒤 각 테스트 파일 시작 시 테이블을 비운다.
 테스트 DB에 운영 데이터를 두지 않는다 (DB 이름에 `test`가 없으면 e2e가 시작을 거부한다).
@@ -222,6 +222,27 @@ e2e는 `DATABASE_URL_TEST`의 DB에 마이그레이션을 적용한 뒤 각 테�
 - PC(1280)·375px: 건강(요약·추세선 툴팁·기록 추가·공유 스위치), 자동차(연비·유지비 막대 툴팁·기록), 문서(목록·만료 배지·상세·버전),
   배치도(가구·구역·물건 추가, 끌기, 저장, 새로고침 후 유지, 모바일 축척), 나만의 모듈(표·모바일 목록·템플릿 공개·갤러리)
 
-## 10. 이후 추가 예정
+## 10. Phase 7 시나리오 (구현됨)
 
-- Phase 5·6 Playwright 시나리오, 실제 기기 푸시 수신 확인(Android Chrome·iPhone 설치 앱)
+### 단위 (`apps/api/src/core/auth/totp.spec.ts` 5건, `src/ops/backup-format.spec.ts` 6건, `src/core/health/metrics-format.spec.ts` 3건)
+
+- TOTP: RFC 6238 부록 B 값, base32 왕복(RFC 4648 예시), ±1구간만 받음, otpauth 주소, 복구 코드 형식·입력 정리
+- 백업 형식: 묶기·풀기, 봉인·열기, 다른 키·한 바이트 변조·잘린 파일·다른 파일 거절, 위험한 항목 이름(`..`, 절대 경로) 거절, 보관 개수 정리, 문서 키 교체 순서
+- 지표 형식: 라벨 정렬·이스케이프, counter·histogram 누적, 경로 id 정규화
+
+### 통합 (`apps/api/test/mfa.e2e-spec.ts` 8건, `test/ops.e2e-spec.ts` 4건)
+
+- 2단계 인증: 설정(비밀번호·틀린 코드·켜면 다른 기기 로그아웃·원문 미저장), 비밀번호만으로는 세션 없음, 같은 코드 재사용 거절, 다 쓴 확인 토큰 거절, 5번 틀리면 맞는 코드도 거절, 만료 거절, 복구 코드 한 번만·다시 만들면 이전 무효, 끄기, 비로그인 401
+- **동시성**: 틀린 코드 10번 동시 → 정확히 5번만 셈 / 같은 확인 토큰·같은 코드 4번 동시 → 로그인 1번 / 같은 복구 코드 2개 확인 토큰 동시 → 1번만
+- 문서 키 교체: 이전 키 문서 열림 → 다시 암호화 → 새 키로만 열림 → 다시 실행 0건, 키 분실 시 500
+- 준비 상태(밀린 이벤트 → degraded), 지표(꺼짐 404·틀린 토큰 401·형식·요청 수 증가·id 미노출)
+- 내보내기: MEMBER·외부인 403, 켜진 모듈만, 다른 사람 건강 기록 제외, 다른 사람 이메일 제외, 금액 숫자, 감사 기록
+
+### 수동 확인
+
+- 백업 → verify → 다른 DB로 복원 → 행 수 비교 (OPERATIONS.md §3), 지금 DB로 `--yes` 없이 복원 거부
+- 브라우저: 2단계 인증 켜기(QR·키·복구 코드)·로그인 코드 단계(틀린 코드 안내 → 맞는 코드로 로그인), CSP 위반 없음
+
+## 11. 이후 추가 예정
+
+- Phase 5·6·7 Playwright 시나리오, 실제 기기 푸시 수신 확인(Android Chrome·iPhone 설치 앱)

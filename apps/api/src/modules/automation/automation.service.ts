@@ -50,6 +50,19 @@ export class AutomationService {
     private readonly engine: AutomationEngine,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      automation_rules: await db.automationRule.findMany({ where: { workspaceId } }),
+    };
+  }
+
+  /** 지표용 (Phase 7): 최근 24시간 실행 수 (상태별, 전체 공간) */
+  async runCountsLastDay(now = new Date()): Promise<Record<string, number>> {
+    const rows = await this.prisma.automationRun.groupBy({ by: ['status'], where: { createdAt: { gte: new Date(now.getTime() - 86_400_000) } }, _count: { _all: true } });
+    return Object.fromEntries(rows.map((r) => [r.status, r._count._all]));
+  }
+
   /* ───────────── 규칙 ───────────── */
 
   private async toDtos(workspaceId: string, rules: AutomationRule[]): Promise<AutomationRuleDto[]> {

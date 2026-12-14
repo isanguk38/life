@@ -25,3 +25,18 @@ export function decryptFile(data: Buffer, key: Buffer): Buffer {
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(data.subarray(HEADER)), decipher.final()]);
 }
+
+/**
+ * 키 교체용: 여러 키로 차례로 시도해 인증 태그가 맞는 키로 복호화한다 (keyIndex = 맞은 키 순번).
+ * GCM 태그가 틀린 키를 확실히 걸러 내므로 잘못된 평문을 돌려주지 않는다.
+ */
+export function decryptWithKeys(data: Buffer, keys: Buffer[]): { body: Buffer; keyIndex: number } {
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      return { body: decryptFile(data, keys[i]!), keyIndex: i };
+    } catch {
+      // 다음 키
+    }
+  }
+  throw new Error('복호화할 수 있는 키가 없습니다');
+}

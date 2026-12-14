@@ -67,6 +67,17 @@ export class EventsService {
    * 이 이벤트가 몇 단계의 이벤트 연쇄 끝에 생겼는지 (사용자 행동 = 0). max를 넘으면 더 세지 않는다.
    * 자동화가 자기가 만든 이벤트로 계속 다시 도는 것을 막는 데 쓴다.
    */
+  /** 상태 확인·지표용 (Phase 7): 처리 대기, 5분 넘게 밀린 것, 재시도 한도 초과 */
+  async backlog(db: Tx | PrismaService, now = new Date()): Promise<{ pending: number; overdue: number; dead: number }> {
+    const overdueBefore = new Date(now.getTime() - 5 * 60_000);
+    const [pending, overdue, dead] = await Promise.all([
+      db.outboxEvent.count({ where: { status: { in: ['PENDING', 'PROCESSING'] } } }),
+      db.outboxEvent.count({ where: { status: { in: ['PENDING', 'PROCESSING'] }, nextAttemptAt: { lt: overdueBefore } } }),
+      db.outboxEvent.count({ where: { status: 'DEAD' } }),
+    ]);
+    return { pending, overdue, dead };
+  }
+
   async causationDepth(db: Tx | PrismaService, causationId: string | null, max: number): Promise<number> {
     let depth = 0;
     let cause = causationId;

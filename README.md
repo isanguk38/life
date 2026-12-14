@@ -35,7 +35,18 @@ pnpm test:e2e      # API 통합 테스트 (실제 lifeos_test DB, 동시성·권
 pnpm test:browser  # Playwright PC·모바일 (pnpm dev 실행 중이어야 함)
 ```
 
-e2e 설정은 DB 이름에 `test`가 없으면 실행을 거부한다.
+e2e 설정은 DB 이름에 `test`가 없으면 실행을 거부한다. GitHub에 푸시하면 같은 검사가 CI(`.github/workflows/ci.yml`)로 돈다.
+
+## 운영 (Phase 7)
+
+```powershell
+pnpm --filter @life-os/api build
+pnpm --filter @life-os/api ops backup              # backups/ 에 암호화 백업 (BACKUP_ENCRYPTION_KEY 필요)
+pnpm --filter @life-os/api ops verify <백업 파일>
+pnpm --filter @life-os/api ops restore <백업 파일> --target-db lifeos_restore_check
+```
+
+백업 키(`BACKUP_ENCRYPTION_KEY`)와 문서 키(`FILE_ENCRYPTION_KEY`)는 백업 파일과 다른 곳에 보관한다. 키 교체·지표·내보내기: [docs/OPERATIONS.md](docs/OPERATIONS.md)
 `test:browser`는 개발 DB에 `@e2e.test` 계정을 생성한다.
 
 ## Docker 전체 스택

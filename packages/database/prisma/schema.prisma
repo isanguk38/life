@@ -52,6 +52,14 @@ model User {
   themePreference ThemePreference @default(SYSTEM) @map("theme_preference")
   /// 마지막으로 사용한 Workspace (로그인 후 이동 위치). 멤버가 아니면 무시된다.
   lastWorkspaceId String?         @map("last_workspace_id") @db.Uuid
+  /// 2단계 인증(TOTP) 비밀 키 Base32. 켜져 있을 때만 값이 있다 (Phase 7)
+  totpSecret        String?   @map("totp_secret") @db.VarChar(64)
+  /// 설정 중인 비밀 키. 코드 확인에 성공하면 totp_secret으로 옮긴다
+  totpPendingSecret String?   @map("totp_pending_secret") @db.VarChar(64)
+  /// 2단계 인증을 켠 시각. NULL이면 꺼짐
+  totpEnabledAt     DateTime? @map("totp_enabled_at") @db.Timestamptz(3)
+  /// 마지막으로 받아들인 30초 구간 번호. 같은 코드를 다시 쓰지 못하게 한다
+  totpLastStep      Int?      @map("totp_last_step")
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -69,6 +77,8 @@ model User {
   qrAccessLogs       QrAccessLog[]
   healthRecords      HealthRecord[]
   moduleTemplates    ModuleTemplate[]
+  mfaRecoveryCodes   MfaRecoveryCode[]
+  loginChallenges    LoginChallenge[]
 
   @@map("users")
 }
@@ -88,7 +98,7 @@ model Session {
   expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
   /// 폐기 시각. NULL이면 활성
   revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
-  /// 폐기 사유: ROTATED | LOGOUT | REVOKED_BY_USER | REUSE_DETECTED | PASSWORD_CHANGED
+  /// 폐기 사유: ROTATED | LOGOUT | REVOKED_BY_USER | REUSE_DETECTED | PASSWORD_CHANGED | MFA_CHANGED
   revokeReason     String?   @map("revoke_reason") @db.VarChar(32)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1513,4 +1523,39 @@ model ModuleTemplate {
 
   @@index([published, updatedAt(sort: Desc)])
   @@map("module_templates")
+}
+
+/// 2단계 인증 복구 코드 (한 번만 쓴다). 원문은 만들 때 한 번만 보여 주고 해시만 저장 (Phase 7)
+model MfaRecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  /// "xxxx-xxxx" 형식 코드의 SHA-256 해시
+  codeHash  String    @map("code_hash") @db.VarChar(64)
+  /// 사용한 시각. NULL이면 아직 쓸 수 있다
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("mfa_recovery_codes")
+}
+
+/// 비밀번호 확인 뒤 2단계 코드를 기다리는 로그인 (5분, 5번까지 시도) (Phase 7)
+model LoginChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// 확인 토큰의 SHA-256 해시 (원문 저장 금지)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  /// 틀린 것 포함 시도 횟수. 원자적 조건부 증가로 상한을 지킨다
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  /// 로그인에 성공해 다 쓴 시각
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("login_challenges")
 }

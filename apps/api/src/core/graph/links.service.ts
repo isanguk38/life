@@ -8,6 +8,11 @@ import type { PrismaService, Tx } from '../../infrastructure/prisma.service';
  */
 @Injectable()
 export class LinksService {
+  /** 공간 데이터 내보내기 (Phase 7): 연결 목록 */
+  async exportData(db: Tx, workspaceId: string): Promise<{ sourceType: string; targetType: string }[]> {
+    return db.entityLink.findMany({ where: { workspaceId } });
+  }
+
   /** 연결 추가. 이미 있으면 아무것도 하지 않는다 (unique 제약으로 동시 요청도 1개) */
   async link(tx: Tx, workspaceId: string, source: EntityRef, target: EntityRef, relation: LinkRelation, createdById: string | null): Promise<void> {
     await tx.entityLink.createMany({

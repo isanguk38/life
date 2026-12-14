@@ -7,7 +7,7 @@ import { AppError, Errors } from '../../common/app-error';
 import { WorkspaceMemberContext } from '../../common/request-context';
 import { PrismaService, Tx } from '../../infrastructure/prisma.service';
 import { env } from '../../infrastructure/env';
-import { decryptFile, encryptFile } from './file-crypto';
+import { decryptWithKeys, encryptFile } from './file-crypto';
 import { StorageService } from './storage.service';
 
 const toDto = (f: StoredFile): StoredFileDto => ({
@@ -99,6 +99,47 @@ export class FilesService {
     return Buffer.from(key, 'base64');
   }
 
+  /** 읽기용 키 목록: 지금 키, (교체 중이면) 이전 키 */
+  private decryptionKeys(): Buffer[] {
+    const previous = env().FILE_ENCRYPTION_KEY_PREVIOUS;
+    return [this.encryptionKey(), ...(previous ? [Buffer.from(previous, 'base64')] : [])];
+  }
+
+  /**
+   * 문서 키 교체 (ops-cli rotate-file-key, docs/OPERATIONS.md §4): 이전 키로 암호화된 문서 파일을 지금 키로 다시 암호화한다.
+   * 지금 키로 열리는 파일은 건너뛰므로 중간에 멈춰도 다시 실행하면 이어서 한다.
+   */
+  async reencryptDocuments(log: (line: string) => void = () => undefined): Promise<{ checked: number; rotated: number; failed: number }> {
+    const keys = this.decryptionKeys();
+    const current = keys[0]!;
+    const result = { checked: 0, rotated: 0, failed: 0 };
+    let cursor: string | undefined;
+    for (;;) {
+      const batch = await this.prisma.storedFile.findMany({
+        where: { encrypted: true },
+        orderBy: { id: 'asc' },
+        take: 100,
+        ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+        select: { id: true, storageKey: true },
+      });
+      if (batch.length === 0) break;
+      for (const file of batch) {
+        result.checked++;
+        try {
+          const { body, keyIndex } = decryptWithKeys(await this.storage.getBuffer(file.storageKey), keys);
+          if (keyIndex === 0) continue;
+          await this.storage.put(file.storageKey, encryptFile(body, current), 'application/octet-stream');
+          result.rotated++;
+        } catch (e) {
+          result.failed++;
+          log(`실패 ${file.id}: ${(e as Error).message}`);
+        }
+      }
+      cursor = batch[batch.length - 1]!.id;
+    }
+    return result;
+  }
+
   /**
    * 문서 파일 업로드 (문서 모듈용): PDF·이미지 10MB까지, 내용으로 형식 판별, AES-256-GCM으로 암호화해 저장.
    * 저장소에 먼저 쓰고 DB 행은 호출한 쪽 트랜잭션에서 만든다 → 트랜잭션이 실패하면 removeObjects로 객체를 지운다.
@@ -141,13 +182,10 @@ export class FilesService {
   async readDocument(workspaceId: string, fileId: string): Promise<{ file: StoredFileDto; body: Buffer }> {
     const file = await this.prisma.storedFile.findFirst({ where: { id: fileId, workspaceId, purpose: 'document' } });
     if (!file) throw Errors.notFound('파일');
-    const stream = await this.storage.get(file.storageKey);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
-    const raw = Buffer.concat(chunks);
+    const raw = await this.storage.getBuffer(file.storageKey);
     if (!file.encrypted) return { file: toDto(file), body: raw };
     try {
-      return { file: toDto(file), body: decryptFile(raw, this.encryptionKey()) };
+      return { file: toDto(file), body: decryptWithKeys(raw, this.decryptionKeys()).body };
     } catch (e) {
       if (e instanceof AppError) throw e;
       throw new AppError('INTERNAL', 500, '문서를 복호화하지 못했습니다 (키가 바뀌었거나 파일이 손상됨)');

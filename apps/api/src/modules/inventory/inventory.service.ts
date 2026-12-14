@@ -65,6 +65,14 @@ export class InventoryService {
     private readonly events: EventsService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      items: await db.item.findMany({ where: { workspaceId } }),
+      inventory_movements: await db.inventoryMovement.findMany({ where: { workspaceId } }),
+    };
+  }
+
   private async toDtos(workspaceId: string, items: Item[]): Promise<ItemDto[]> {
     const spaceIds = [...new Set(items.map((i) => i.spaceId).filter((id): id is string => Boolean(id)))];
     const names = await this.spaces.namesByIds(workspaceId, spaceIds);

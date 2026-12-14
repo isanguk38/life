@@ -51,6 +51,24 @@ const envSchema = z.object({
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'FILE_ENCRYPTION_KEY는 base64로 인코딩한 32바이트여야 합니다')
       .optional(),
   ),
+  /** 키 교체 중 이전 문서 키 (Phase 7). 읽을 때만 쓰고, ops-cli rotate-file-key가 새 키로 다시 암호화한다 */
+  FILE_ENCRYPTION_KEY_PREVIOUS: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'FILE_ENCRYPTION_KEY_PREVIOUS는 base64로 인코딩한 32바이트여야 합니다')
+      .optional(),
+  ),
+  /** /api/v1/metrics Bearer 토큰 (Phase 7). 비우면 지표 경로는 404 */
+  METRICS_TOKEN: z.preprocess(emptyToUndefined, z.string().min(24, 'METRICS_TOKEN은 24자 이상').optional()),
+  /** 백업 파일 암호화 키 (Phase 7, base64 32바이트). 백업·복원 명령에만 필요 */
+  BACKUP_ENCRYPTION_KEY: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'BACKUP_ENCRYPTION_KEY는 base64로 인코딩한 32바이트여야 합니다')
+      .optional(),
+  ),
   VAPID_SUBJECT: z.string().regex(/^(mailto:|https:\/\/)/).default('mailto:admin@localhost'),
 });
 

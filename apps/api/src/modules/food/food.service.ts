@@ -48,6 +48,13 @@ export class FoodService implements OnModuleInit {
     private readonly scheduler: SchedulerService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      food_batches: await db.foodBatch.findMany({ where: { workspaceId } }),
+    };
+  }
+
   onModuleInit(): void {
     // 매일 아침: 소비기한이 오늘~7일 뒤인 남은 배치마다 food.expiring → 자동화 트리거 (조건으로 '3일 남음' 등을 고른다)
     this.scheduler.registerDaily({

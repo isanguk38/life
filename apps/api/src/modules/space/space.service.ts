@@ -32,6 +32,13 @@ export class SpaceService {
     private readonly events: EventsService,
   ) {}
 
+  /** 공간 데이터 내보내기 (Phase 7, ExportService가 같은 스냅샷 트랜잭션으로 호출). 이 모듈 소유 테이블만 */
+  async exportData(db: Tx, workspaceId: string, _userId?: string): Promise<Record<string, unknown[]>> {
+    return {
+      spaces: await db.space.findMany({ where: { workspaceId } }),
+    };
+  }
+
   private lock(tx: Tx, workspaceId: string) {
     return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'spaces:' + workspaceId}))`;
   }

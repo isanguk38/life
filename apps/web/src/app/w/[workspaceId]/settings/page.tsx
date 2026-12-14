@@ -21,7 +21,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Avatar, Badge, Skeleton } from '@/components/ui/misc';
 import { EmptyState, ErrorState } from '@/components/ui/states';
-import { isApiError } from '@/lib/api';
+import { apiDownload, isApiError, saveBlob } from '@/lib/api';
 import {
   useCreateInvitation,
   useDeleteWorkspace,
@@ -278,6 +278,40 @@ function InvitationsSection() {
 }
 
 /** 소유권 이전 (Phase 5): 소유자만, 비밀번호 확인. 넘기면 나는 관리자가 된다 */
+/** 공간 데이터 내보내기 (Phase 7): 관리자 이상, JSON 파일 */
+function ExportSection() {
+  const { workspace, can } = useWorkspaceContext();
+  const [pending, setPending] = useState(false);
+  if (!can('workspace.manage')) return null;
+  return (
+    <Section
+      title="데이터 내보내기"
+      description="켜진 모듈의 기록을 JSON 파일 하나로 내려받습니다. 건강 기록은 내 것만 들어가고, 사진·문서 파일 내용은 들어가지 않습니다. 내보낸 기록은 활동에 남습니다."
+    >
+      <div>
+        <Button
+          variant="secondary"
+          loading={pending}
+          onClick={async () => {
+            setPending(true);
+            try {
+              const { blob, fileName } = await apiDownload(`/workspaces/${workspace.id}/export`);
+              saveBlob(blob, fileName ?? 'lifeos-export.json');
+              toast.success('내보낸 파일을 저장했습니다');
+            } catch (err) {
+              toast.error(errMsg(err, '내보내지 못했습니다'));
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          JSON으로 내보내기
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
 function OwnershipSection() {
   const { workspace, me } = useWorkspaceContext();
   const members = useMembers(workspace.id);
@@ -403,6 +437,7 @@ export default function WorkspaceSettingsPage() {
       <GeneralSection />
       <MembersSection />
       <InvitationsSection />
+      <ExportSection />
       <OwnershipSection />
       <DangerSection />
     </div>

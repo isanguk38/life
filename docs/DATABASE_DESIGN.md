@@ -178,8 +178,15 @@ CHECK 제약: 유지보수 주기 1~365, 비용·구독 금액 > 0, 결제일 1~
 - 금액(`vehicle_logs.cost`)은 정수 최소 화폐 단위 + 통화 코드. 건강 값도 정수(g, 0.1%, 분, ml, 걸음).
 - 나만의 모듈 기록 값은 JSON이라 DB가 칸 종류를 보장하지 못한다. 서버가 `validateCustomRecord`로 검증한 값만 저장한다.
 
-## 10. 이후 Phase 테이블 (예정)
+## 10. Phase 7 테이블 (구현됨)
 
-| Phase | 테이블 |
-| --- | --- |
-| 7 | 백업·내보내기 작업 기록 등 (Phase 7에서 설계) |
+마이그레이션 `20261214013139_phase7_mfa` (추가만, 기존 데이터 변경 없음). 소유: auth.
+
+| 테이블 | 용도 | 핵심 제약 |
+| --- | --- | --- |
+| users | `totp_secret`, `totp_pending_secret`, `totp_enabled_at`, `totp_last_step` 추가 | 켜져 있으면 비밀 키 필수 CHECK, `totp_last_step >= 0` CHECK |
+| mfa_recovery_codes | 복구 코드 SHA-256 해시, 사용 시각 | `(user_id, code_hash)` UNIQUE, user CASCADE |
+| login_challenges | 2단계 로그인 확인 토큰 해시, 시도 수, 만료, 사용 시각 | `token_hash` UNIQUE, `attempts` 0–5 CHECK, user CASCADE |
+
+- 다 쓰거나 만료된 확인 토큰은 같은 사용자가 다음 로그인할 때 지운다.
+- 백업·내보내기는 테이블을 만들지 않았다 (백업은 파일, 내보내기는 감사 로그 `workspace.exported`).

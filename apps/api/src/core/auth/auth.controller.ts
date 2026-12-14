@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { LoginInput, loginSchema, SessionDto, SignupInput, signupSchema } from '@life-os/contracts';
+import { LoginInput, LoginResult, loginSchema, MfaLoginInput, mfaLoginSchema, SessionDto, SignupInput, signupSchema } from '@life-os/contracts';
 import type { Response } from 'express';
 import { clearAuthCookies, COOKIE_CSRF, COOKIE_REFRESH, setAuthCookies, setCsrfCookie } from '../../common/cookies';
 import { randomToken } from '../../common/crypto';
@@ -9,6 +9,7 @@ import { AppRequest, AuthUser, CurrentUser, Public } from '../../common/request-
 import { ApiZodBody, zod } from '../../common/zod';
 import { env } from '../../infrastructure/env';
 import { AuthService } from './auth.service';
+import { MfaService } from './mfa.service';
 import { SessionService } from './session.service';
 
 // limit은 함수로 지연 평가한다 (데코레이터 평가 시점에는 env가 아직 로드되지 않았을 수 있음)
@@ -20,6 +21,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
+    private readonly mfa: MfaService,
   ) {}
 
   /** CSRF 토큰 발급 (이미 있으면 재사용) */
@@ -55,8 +57,25 @@ export class AuthController {
     @Body(zod(loginSchema)) body: LoginInput,
     @Req() req: AppRequest,
     @Res({ passthrough: true }) res: Response,
+  ): Promise<LoginResult> {
+    const result = await this.auth.login(body, req.headers['user-agent']);
+    if ('challengeToken' in result) return { mfaRequired: true, challengeToken: result.challengeToken };
+    setAuthCookies(res, result);
+    return { ok: true };
+  }
+
+  /** 2단계 인증 코드 확인 (Phase 7). 확인 토큰당 5번, 5분 */
+  @Public()
+  @Throttle(authLimit())
+  @Post('login/mfa')
+  @HttpCode(200)
+  @ApiZodBody(mfaLoginSchema)
+  async loginMfa(
+    @Body(zod(mfaLoginSchema)) body: MfaLoginInput,
+    @Req() req: AppRequest,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<{ ok: true }> {
-    const tokens = await this.auth.login(body, req.headers['user-agent']);
+    const tokens = await this.mfa.completeLogin(body.challengeToken, body.code, req.headers['user-agent']);
     setAuthCookies(res, tokens);
     return { ok: true };
   }
