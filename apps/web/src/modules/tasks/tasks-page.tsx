@@ -167,7 +167,7 @@ function QuickAdd() {
   );
 }
 
-function TaskDialog({ task, writable, onClose }: { task: TaskDto | null; writable: boolean; onClose: () => void }) {
+export function TaskDialog({ task, writable, onClose }: { task: TaskDto | null; writable: boolean; onClose: () => void }) {
   const { workspace } = useWorkspaceContext();
   const members = useMembers(workspace.id);
   const m = useTaskMutations(workspace.id);

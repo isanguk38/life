@@ -119,6 +119,30 @@ export function RuleList({
   );
 }
 
+/** 빠른 기록 '유지보수 완료': 완료할 항목을 고른 뒤 CompleteDialog로 넘긴다 */
+export function CompletePickerDialog({ onClose }: { onClose: () => void }) {
+  const { workspace } = useWorkspaceContext();
+  const { data, isLoading, error, refetch } = useMaintenance(workspace.id);
+  const [picked, setPicked] = useState<MaintenanceRuleDto | null>(null);
+  if (picked) return <CompleteDialog rule={picked} onClose={onClose} />;
+  const active = (data ?? []).filter((r) => !r.archived).sort((a, b) => a.daysLeft - b.daysLeft);
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent title="유지보수 완료" description="완료한 항목을 고르세요. 다음 예정일이 자동으로 계산됩니다.">
+        {isLoading ? (
+          <RowsSkeleton />
+        ) : error ? (
+          <ErrorState message={error.message} onRetry={() => void refetch()} />
+        ) : !active.length ? (
+          <EmptyState icon={Wrench} title="관리할 항목이 없습니다" description="유지보수 화면에서 필터 교체·청소 같은 항목을 먼저 추가하세요." />
+        ) : (
+          <RuleList rules={active} writable onComplete={setPicked} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function CompleteDialog({ rule, onClose }: { rule: MaintenanceRuleDto; onClose: () => void }) {
   const { workspace, modules } = useWorkspaceContext();
   const financeOn = modules.some((mod) => mod.key === 'finance' && mod.enabled);

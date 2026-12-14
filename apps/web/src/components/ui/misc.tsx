@@ -28,8 +28,9 @@ export function Badge({
 }
 
 /** 아직 구현되지 않은 기능 표시 (docs/DESIGN_SYSTEM.md §5 "예정 기능") */
-export function PlannedBadge({ phase }: { phase: number }) {
-  return <Badge tone="warning">Phase {phase} 예정</Badge>;
+/** 아직 없는 기능 표시. 일정(Phase)이 정해진 경우에만 단계를 함께 보여 준다 */
+export function PlannedBadge({ phase }: { phase?: number }) {
+  return <Badge tone="warning">{phase ? `Phase ${phase} 예정` : '예정'}</Badge>;
 }
 
 export function Skeleton({ className }: { className?: string }) {

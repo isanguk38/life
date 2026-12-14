@@ -197,7 +197,7 @@ function toStored(metric: HealthMetric, a: string, b: string): number | null {
   return Math.round(n * HEALTH_METRIC_META[metric].scale);
 }
 
-function RecordDialog({ initial, onClose }: { initial: HealthMetric; onClose: () => void }) {
+export function RecordDialog({ initial, onClose }: { initial: HealthMetric; onClose: () => void }) {
   const { workspace } = useWorkspaceContext();
   const today = useWorkspaceToday();
   const m = useHealthMutations(workspace.id);

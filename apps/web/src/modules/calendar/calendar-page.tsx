@@ -181,7 +181,7 @@ export function AgendaList({ entries, onOpen }: { entries: AgendaEntryDto[]; onO
   );
 }
 
-function EventDialog({ id, date, writable, onClose }: { id: string | null; date: string; writable: boolean; onClose: () => void }) {
+export function EventDialog({ id, date, writable, onClose }: { id: string | null; date: string; writable: boolean; onClose: () => void }) {
   const { workspace } = useWorkspaceContext();
   const existing = useCalendarEvent(workspace.id, id);
   const failed = !!id && !!existing.error;

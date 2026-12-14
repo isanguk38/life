@@ -6,7 +6,6 @@ import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout } fr
 import { toast } from 'sonner';
 import {
   GRID_COLS,
-  MODULES_BY_KEY,
   WIDGET_REGISTRY,
   WIDGETS_BY_TYPE,
   type DashboardDto,
@@ -216,7 +215,8 @@ export function DashboardGrid({ dashboard, onConflict }: { dashboard: DashboardD
                       <span className="block truncate text-[12px] leading-4 text-fg-subtle">{m.description}</span>
                     </span>
                     {planned ? (
-                      <PlannedBadge phase={MODULES_BY_KEY[m.moduleKey].phase} />
+                      // 위젯은 모듈과 일정이 다르다 (모듈 단계를 쓰면 이미 끝난 단계가 '예정'으로 보인다)
+                      <PlannedBadge />
                     ) : added ? (
                       <span className="text-[12px] text-fg-subtle">추가됨</span>
                     ) : moduleOff ? (
